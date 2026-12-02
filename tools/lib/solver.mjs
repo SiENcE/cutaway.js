@@ -50,6 +50,18 @@ export function loadFor(setup) {
   return g;
 }
 
+/**
+ * What --set gives an act's start, as steps: "waved,k1a=lied,tries=3" sets waved, k1a to "lied" and tries to 3 (a number when
+ * it reads as one). One reading for every tool that takes --set (solve.mjs, graph.mjs, a game's own).
+ * @param {string | undefined} text @returns {{set: string, value?: string | number}[]}
+ */
+export function setSteps(text) {
+  return (text ?? "").split(",").filter(Boolean).map((f) => {
+    const i = f.indexOf("="), k = i < 0 ? f : f.slice(0, i), v = i < 0 ? undefined : f.slice(i + 1);
+    return v === undefined ? { set: k } : { set: k, value: v !== "" && !Number.isNaN(Number(v)) ? Number(v) : v };
+  });
+}
+
 /** @typedef {{kind: string, id?: string, item?: string, a?: string, b?: string, choices?: number[]}} Move */
 
 /** How many soft-locks a traced search keeps with their states (the nearest). */

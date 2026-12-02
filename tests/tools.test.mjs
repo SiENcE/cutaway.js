@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { launch, sleep } from "../tools/lib/chrome.mjs";
 import { loadGame, boot } from "../tools/lib/game.mjs";
 import { validate } from "../tools/lib/validate.mjs";
-import { makeSolver, loadFor, describe } from "../tools/lib/solver.mjs";
+import { makeSolver, loadFor, describe, setSteps } from "../tools/lib/solver.mjs";
 import { buildGraph, handoffOf } from "../tools/lib/graph.mjs";
 import { handoff, parseGraph, flagOf, startsFrom } from "../tools/lib/handoff.mjs";
 import { verdicts } from "../tools/lib/verdict.mjs";
@@ -27,6 +27,10 @@ const errorsOf = async (patch) => {
 };
 
 export default async function (t) {
+  // --set, read the same by every tool that takes it (graph.mjs took "k=lied" for a flag of that name)
+  t.ok("--set: a flag, a flag with a value, a number when it reads as one",
+    JSON.stringify(setSteps("waved,k1a=lied,tries=3,note=a=b")) === JSON.stringify([{ set: "waved" }, { set: "k1a", value: "lied" }, { set: "tries", value: 3 }, { set: "note", value: "a=b" }]) && setSteps("").length === 0 && setSteps(undefined).length === 0);
+  t.ok("... and solve.mjs and graph.mjs both read it so", ["tools/solve.mjs", "tools/graph.mjs"].every((f) => readFileSync(f, "utf8").includes("start: setSteps(kept)")));
   t.ok("validate: the demo has no errors", (await errorsOf()).length === 0);
   // an actor without a costume is a voice: fine on its own, wrong in a room
   t.ok("validate: a voice-only actor is fine", (await errorsOf((C) => {

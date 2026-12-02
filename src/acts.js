@@ -135,6 +135,7 @@ Cutaway.acts = (function () {
     Cutaway.cinema?.reset();
     Cutaway.inventory.setOpen(false);
     Cutaway.state.reset();
+    Cutaway.time?.reset();                               // (game time, if the game loads it: nobody has been put anywhere yet)
     if (party0) Cutaway.party.restore(party0);
     for (const a of Cutaway.actors.all()) a.place(a.def.room ?? null, a.def.at?.[0] ?? 0, a.def.at?.[1] ?? 0, a.def.facing ?? "right");
     Cutaway.scene.setActive(null);

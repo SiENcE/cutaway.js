@@ -4,7 +4,7 @@
 // way through them) and the state budget (how much each flag, item or once-mark multiplies the states).
 //   node tools/graph.mjs <index.html> [--act id] [--set flag,flag] [--from graph files] [--hold f,g] [--vary f,g] [--only f,g] [--max N] [--workers N] [--out out/graph/<act>.js]
 // --act: one act alone, from its start (going on to the next act ends it, as ?alone); --set: flags for its
-// start (one the act before leaves, or one that shuts a part of the game away); --from: the runs of the act before
+// start (one the act before leaves, or one that shuts a part of the game away; flag or flag=value, as solve.mjs); --from: the runs of the act before
 // (data files or folders, comma between them): the act begun from every way they end, as solve.mjs --from (and --hold, --vary, --only).
 // It says what solve.mjs --full says (soft-locks, hints) and exits 1 as it does (unsolvable, a soft-lock, a state
 // without a fitting hint, stopped at --max), after writing the data: a game can use its graph runs as its checks.
@@ -14,7 +14,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { makeSolver, loadFor } from "./lib/solver.mjs";
+import { makeSolver, loadFor, setSteps } from "./lib/solver.mjs";
 import { buildGraph, handoffOf } from "./lib/graph.mjs";
 import { verdicts } from "./lib/verdict.mjs";
 import { startsFromArgs, STARTS_OPTIONS } from "./lib/starts.mjs";
@@ -26,7 +26,7 @@ const page = args.find((a, i) => !a.startsWith("--") && !valued.includes(args[i 
 if (!page) { console.error("usage: node tools/graph.mjs <index.html> [--act id] [--set flag,flag] [--max N] [--workers N] [--out file.js]"); process.exit(2); }
 const act = opt("--act", ""), kept = opt("--set", ""), out = path.resolve(opt("--out", `out/graph/${act || "game"}.js`));   // out/graph: the studio's "graph" folder, where the editor looks
 
-const setup = { page, options: act ? { act, demo: { acts: [act] } } : {}, start: kept ? kept.split(",").map((f) => ({ set: f })) : [] };
+const setup = { page, options: act ? { act, demo: { acts: [act] } } : {}, start: setSteps(kept) };
 const starts = await startsFromArgs(page, act, args);
 const g = loadFor(setup);
 const solver = await makeSolver(g, { workers: Number(opt("--workers", String(Math.min(12, availableParallelism() - 1)))), setup, trace: true, starts: starts?.map((s) => s.flags) });

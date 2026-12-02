@@ -243,8 +243,27 @@ Cutaway.time = (function () {
     }
   }
   Cutaway.clock.onUpdate(update);
-  // a save written while a moment played is of the game just before it: loaded, the moment plays again
-  Cutaway.events.on("loaded", (/** @type {{playing?: string | null}} */ e) => { if (e?.playing && moments.size) check(); });
+
+  /**
+   * A save was loaded: everyone stands where the save has them. Who is in the room their routine has them in now counts as put
+   * there (so the next change of the clock doesn't put them back at the entry's start), and a path goes on from its point nearest
+   * to where they stand: one walked once and done stays at its end, one loaded half-way walks the rest. What was noted of the game
+   * before (who was put where, how far each had walked) is forgotten.
+   */
+  function adopt() {
+    placed.clear(); legs.clear();
+    for (const [id, list] of routines) {
+      const a = Cutaway.actors.get(id), i = slotOf(list), e = list[i];
+      if (!a || !e || a.room !== (e.room ?? null)) continue;
+      placed.set(id, `${day()}/${i}`);
+      const path = e.path ?? [];
+      let best = 0;
+      path.forEach(([x, y], k) => { if (Math.hypot(x - a.x, y - a.y) < Math.hypot(path[best][0] - a.x, path[best][1] - a.y)) best = k; });
+      if (path.length) legs.set(id, best);
+    }
+  }
+  // (a save written while a moment played is of the game just before it: loaded, the moment plays again)
+  Cutaway.events.on("loaded", (/** @type {{playing?: string | null}} */ e) => { adopt(); if (e?.playing && moments.size) check(); });
 
   return {
     /**
@@ -284,7 +303,7 @@ Cutaway.time = (function () {
     get config() { return { start: cfg ? cfg.start : null, end: cfg ? cfg.end : null, marks: marks.slice() }; },
     get routines() { return routines; },
     get moments() { return moments; },
-    /** Forget which slot each actor was put in (a new game, a loaded save). */
+    /** Forget which slot each actor was put in and how far each has walked (a new game: Cutaway.acts does it; a loaded save is adopted). */
     reset() { placed.clear(); legs.clear(); },
   };
 })();

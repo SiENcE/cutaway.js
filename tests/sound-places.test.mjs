@@ -99,5 +99,16 @@ export default async function (t) {
   for (let k = 0; k < 20; k++) { ctx.currentTime += 0.1; C.clock.advance(1000 / 60); await new Promise((r) => setTimeout(r, 55)); }
   t.ok("... and plays again as she comes near", notes.filter(([inst], i) => i >= from && inst === "bell").length >= 4, `${notes.length - from} notes`);
   await C.scene.load("hall");
+
+  // a sound that plays an instrument's notes ({ inst }): its reverb, hall and echoes are the sound's, not the score's: turned down
+  // with the effects, as loud as the sound itself (they went into the music's returns: with the effects off its reverb still rang)
+  g.ctx.window.OfflineAudioContext ??= class {};                     // (the browser's; sound() asks whether it renders offline)
+  C.synth.define("test_ping", { type: "fm", gain: 0.2, reverb: 0.5, hall: 0.3, delay: 0.2 });
+  C.sfx.define("test_jingle", { inst: { inst: "test_ping", notes: "C5 E5" }, gain: 0.5 });
+  sends = null;
+  t.ok("a sound with an instrument plays", C.sfx.play("test_jingle", { gain: 0.5 }) === true && notes.some(([inst]) => inst === "test_ping"));
+  t.ok("... its reverb, hall and echoes go into the sfx bus's returns, not the score's",
+    !!sends && ["reverb", "hall", "delay"].every((k) => sends[k] !== B[k] && reaches(sends[k], wet[k]) && !reaches(sends[k], B.music)));
+  t.ok("... as loud as the sound itself (its own gain and the one asked for)", !!sends && ["reverb", "hall", "delay"].every((k) => sends[k].gain.value === 0.25), String(sends?.reverb?.gain?.value));
   C.synth.play = play;
 }

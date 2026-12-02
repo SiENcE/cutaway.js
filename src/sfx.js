@@ -154,16 +154,25 @@ Cutaway.sfx = (function () {
       src.start(t, Math.random() * 1.5); src.stop(t + ms / 1000 + 0.15);
       end = Math.max(end, t + ms / 1000 + 0.15);
     }
+    // an instrument's reverb, hall and echoes are the sound's own: into the sfx bus's returns (not the score's, which come back
+    // into the music: with the effects turned off they still rang), each as loud as the sound itself and from its side
+    /** @type {{reverb: GainNode, hall: GainNode, delay: GainNode} | undefined} */
+    let sends;
+    const wet = list(d.inst).length && c === Cutaway.audio.ctx ? Cutaway.audio.sfxSends() : null;
+    if (wet) {
+      const send = (/** @type {AudioNode} */ to) => { const g = c.createGain(), sp = c.createStereoPanner(); g.gain.value = out.gain.value; sp.pan.value = p; g.connect(sp).connect(to); return g; };
+      sends = { reverb: send(wet.reverb), hall: send(wet.hall), delay: send(wet.delay) };
+    }
     for (const ip of list(d.inst)) {
       let t = t0 + (ip.at ?? 0) / 1000;
       const step = (ip.step ?? 80) / 1000;
       for (const ev of Cutaway.sequencer.parse(ip.notes)) {
-        if (ev) for (const n of ev.notes) Cutaway.synth.play(ip.inst, { time: t, note: n, duration: ev.len * step * 0.9, velocity: ev.vel * (ip.gain ?? 1), out });
+        if (ev) for (const n of ev.notes) Cutaway.synth.play(ip.inst, { time: t, note: n, duration: ev.len * step * 0.9, velocity: ev.vel * (ip.gain ?? 1), out, sends });
         t += step;
       }
       end = Math.max(end, t + 1);
     }
-    if (!(c instanceof OfflineAudioContext)) setTimeout(() => out.disconnect(), Math.max(0, (end - c.currentTime) * 1000) + (d.sample ? 60000 : 2000));
+    if (!(c instanceof OfflineAudioContext)) setTimeout(() => { out.disconnect(); for (const s of Object.values(sends ?? {})) s.disconnect(); }, Math.max(0, (end - c.currentTime) * 1000) + (d.sample ? 60000 : sends ? 8000 : 2000));
     return end;
   }
 

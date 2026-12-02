@@ -12,7 +12,7 @@
 // the only flags that make starts of their own, the only ends that count (those with these flags set).
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { makeSolver, loadFor, describe } from "./lib/solver.mjs";
+import { makeSolver, loadFor, describe, setSteps } from "./lib/solver.mjs";
 import { verdicts } from "./lib/verdict.mjs";
 import { startsFromArgs, STARTS_OPTIONS } from "./lib/starts.mjs";
 
@@ -23,9 +23,7 @@ if (!page) { console.error("usage: node tools/solve.mjs <index.html> [--full] [-
 const opt = (/** @type {string} */ n, /** @type {string | undefined} */ d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 
 const act = opt("--act", ""), kept = opt("--set", "");
-/** a flag, or flag=value (a number when it reads as one) @param {string} f */
-const step = (f) => { const [k, v] = f.split("="); return v === undefined ? { set: k } : { set: k, value: Number.isNaN(Number(v)) ? v : Number(v) }; };
-const setup = { page, options: act ? { act, demo: { acts: [act] } } : {}, start: kept ? kept.split(",").map(step) : [] };
+const setup = { page, options: act ? { act, demo: { acts: [act] } } : {}, start: setSteps(kept) };
 const starts = await startsFromArgs(page, act, args);
 const workers = Number(opt("--workers", String(Math.min(12, availableParallelism() - 1))));
 const g = loadFor(setup), solver = await makeSolver(g, { workers, setup, starts: starts?.map((s) => s.flags) });
