@@ -572,8 +572,10 @@ still be reached has a hint, and that its `about` (hotspots, actors, items) is s
 
 - Sounds are synthesised data: `Cutaway.sfx.define("boing", { tone: { wave: "triangle", from: 220,
   to: 660, ms: 180 } })`. Parts start together (or `at` ms later): `tone` (a pitch sweep), `noise`
-  (filtered noise), `inst` (a synth instrument playing notes; its reverb, hall and echoes are the sound's own:
-  turned down with the effects, as loud as the sound and from its side, not the score's).
+  (filtered noise), `inst` (a synth instrument playing notes; its reverb, hall and echoes and a drum's gated room are
+  the sound's own: turned down with the effects, as loud as the sound and from its side, not the score's).
+  `Cutaway.sfx.render(name, seconds)` renders one offline (the Sound tab's WAV export): the sound as its data has it,
+  whatever the volumes are; 4 s by default, 10 s with an instrument (its hall rings out), 30 s for a sample.
 - Loops for a room's `ambience`: `{ loop: { noise, tone, gain, wobble, crackle } }`.
 - Recorded sounds: `{ sample: "data:audio/ogg;base64,...", gain, rate }`, loops
   `{ loop: { sample, gain } }` (the editor's Sound tab imports them).

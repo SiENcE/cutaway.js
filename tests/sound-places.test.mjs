@@ -110,5 +110,12 @@ export default async function (t) {
   t.ok("... its reverb, hall and echoes go into the sfx bus's returns, not the score's",
     !!sends && ["reverb", "hall", "delay"].every((k) => sends[k] !== B[k] && reaches(sends[k], wet[k]) && !reaches(sends[k], B.music)));
   t.ok("... as loud as the sound itself (its own gain and the one asked for)", !!sends && ["reverb", "hall", "delay"].every((k) => sends[k].gain.value === 0.25), String(sends?.reverb?.gain?.value));
+  // a drum's gated room is the sound's too: one of its own into the sfx bus (the score's comes back into the music)
+  C.synth.define("test_gated", { type: "drum", kind: "snare", gate: 0.2 });
+  C.sfx.define("test_hit", { inst: { inst: "test_gated", notes: "x" }, gain: 0.5 });
+  sends = null;
+  C.sfx.play("test_hit");
+  t.ok("a sound's drum with a gate: a gated room of the sound's own, into the sfx bus and not the music",
+    !!sends?.gated && reaches(sends.gated.gate, B.sfx) && !reaches(sends.gated.gate, B.music));
   C.synth.play = play;
 }

@@ -155,13 +155,18 @@ Cutaway.sfx = (function () {
       end = Math.max(end, t + ms / 1000 + 0.15);
     }
     // an instrument's reverb, hall and echoes are the sound's own: into the sfx bus's returns (not the score's, which come back
-    // into the music: with the effects turned off they still rang), each as loud as the sound itself and from its side
-    /** @type {{reverb: GainNode, hall: GainNode, delay: GainNode} | undefined} */
+    // into the music: with the effects turned off they still rang), each as loud as the sound itself and from its side; and
+    // a drum's gated room one of the sound's own into where the sound goes, made when a drum first needs it
+    /** @type {{reverb: GainNode, hall: GainNode, delay: GainNode, gated?: {input: GainNode, gate: GainNode}} | undefined} */
     let sends;
+    /** @type {AudioNode[]} what this sound made on its way out (taken apart when it has rung out) */
+    const outs = [out];
     const wet = list(d.inst).length && c === Cutaway.audio.ctx ? Cutaway.audio.sfxSends() : null;
     if (wet) {
-      const send = (/** @type {AudioNode} */ to) => { const g = c.createGain(), sp = c.createStereoPanner(); g.gain.value = out.gain.value; sp.pan.value = p; g.connect(sp).connect(to); return g; };
-      sends = { reverb: send(wet.reverb), hall: send(wet.hall), delay: send(wet.delay) };
+      const send = (/** @type {AudioNode} */ to) => { const g = c.createGain(), sp = c.createStereoPanner(); g.gain.value = out.gain.value; sp.pan.value = p; g.connect(sp).connect(to); outs.push(g); return g; };
+      /** @type {{input: GainNode, gate: GainNode} | undefined} */
+      let room;
+      sends = { reverb: send(wet.reverb), hall: send(wet.hall), delay: send(wet.delay), get gated() { return (room ??= Cutaway.synth.gatedRoom(c, send(dest))); } };
     }
     for (const ip of list(d.inst)) {
       let t = t0 + (ip.at ?? 0) / 1000;
@@ -172,21 +177,41 @@ Cutaway.sfx = (function () {
       }
       end = Math.max(end, t + 1);
     }
-    if (!(c instanceof OfflineAudioContext)) setTimeout(() => { out.disconnect(); for (const s of Object.values(sends ?? {})) s.disconnect(); }, Math.max(0, (end - c.currentTime) * 1000) + (d.sample ? 60000 : sends ? 8000 : 2000));
+    if (!(c instanceof OfflineAudioContext)) setTimeout(() => { for (const n of outs) n.disconnect(); }, Math.max(0, (end - c.currentTime) * 1000) + (d.sample ? 60000 : sends ? 8000 : 2000));
     return end;
   }
 
   /**
-   * Render a sound offline (the editor's WAV export). Samples are decoded first.
-   * @param {string} name @param {number} [seconds] @returns {Promise<AudioBuffer | null>}
+   * Render a sound offline (the editor's WAV export). Samples are decoded first. The file is the sound itself, as loud as
+   * its data says: not what the volumes and the compressor make of it.
+   * @param {string} name @param {number} [seconds]  (default 4; a sample 30; with an instrument 10, for its hall to ring out)
+   * @returns {Promise<AudioBuffer | null>}
    */
   async function render(name, seconds) {
     const d = defs.get(name);
     if (!d || d.loop) return null;
-    const rate = 44100, len = seconds ?? (d.sample ? 30 : 4);
+    const inst = list(d.inst).length > 0;
+    const rate = 44100, len = seconds ?? (d.sample ? 30 : inst ? 10 : 4);
     const off = new OfflineAudioContext(2, Math.ceil(rate * len), rate);
     if (d.sample) await buffer(off, d.sample);
-    sound(off, off.destination, d, { time: 0.01 });
+    // The synth builds an instrument's notes in Cutaway.audio's context and sound() sends their reverb into its sfx bus's
+    // returns: for such a sound the graph stands on the render's context while it is set up (as Cutaway.music.render has
+    // it), its sfx bus at full level straight into the render. (In the game's own context the notes were silent before any
+    // sound had started, and with one running the browser refused to connect the two contexts.)
+    const keep = Cutaway.audio.save();
+    try {
+      /** @type {AudioNode} */
+      let dest = off.destination;
+      if (inst) {
+        Cutaway.audio.init({ context: off });
+        const b = /** @type {Buses} */ (Cutaway.audio.buses);
+        b.sfx.disconnect(); b.sfx.gain.value = 1; b.sfx.connect(off.destination);
+        dest = b.sfx;
+      }
+      sound(off, dest, d, { time: 0.01 });
+    } finally {
+      Cutaway.audio.restore(keep);
+    }
     if (d.sample) await new Promise((r) => setTimeout(r, 0));   // its source starts after the decode resolved
     return off.startRendering();
   }
