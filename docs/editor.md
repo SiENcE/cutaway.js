@@ -71,6 +71,8 @@ in Things, the dialogues, the spoken lines, the Room tab's shapes) works the sam
   open); Down goes back into the list, Enter opens the first match, Esc clears it.
 - The keyboard stays in the list when the panels are built again (after every change), and so does its
   place and scroll.
+- The shortcuts go by the letter a key types (Ctrl+Z is the key with Z on it on every layout), a key of another script by
+  its place; a character typed with AltGr (ś, €, @) is typing and no shortcut.
 
 Sections in the inspector (State's flags, the Texts groups, Things' scripts, a dialogue's nodes) fold
 the same way at their headings (also with Enter or Space on the heading).

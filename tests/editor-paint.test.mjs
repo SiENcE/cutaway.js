@@ -94,6 +94,20 @@ export default async function (t) {
     t.ok("paint: Ctrl+Z on a German keyboard (the key with Z on it, code KeyY) undoes", JSON.stringify(await row()) === JSON.stringify(orig), JSON.stringify(await row()));
     await key("KeyZ", { key: "y", ctrlKey: true });
     t.ok("... and its Ctrl+Y (code KeyZ) redoes", (await row()).every((c) => c === "#ff0000"));
+    // a key typed with AltGr (it comes as Ctrl and Alt) that makes a character of its own is typing, no shortcut: on a Polish
+    // keyboard AltGr+S types "ś", which was read as Ctrl+S (the character never reached the field, and the tab saved)
+    const typed = await chrome.ev(`(() => {
+      const E = Cutaway.editor, f = document.body.appendChild(Object.assign(document.createElement("input"), { className: "cutaway-editor" }));
+      f.focus();
+      const press = (o) => { const e = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...o }); f.dispatchEvent(e); return e.defaultPrevented; };
+      const out = { altgr: press({ key: "ś", code: "KeyS", ctrlKey: true, altKey: true }), ctrl: press({ key: "s", code: "KeyS", ctrlKey: true }),
+        letters: [E.letter({ key: "ś", code: "KeyS", ctrlKey: true, altKey: true }), E.letter({ key: "@", code: "KeyQ", ctrlKey: true, altKey: true }),
+          E.letter({ key: "я", code: "KeyZ", ctrlKey: true }), E.letter({ key: "z", code: "KeyY", ctrlKey: true }), E.letter({ key: "s", code: "KeyS", ctrlKey: true, altKey: true })] };
+      f.remove();
+      return out;
+    })()`);
+    t.ok("keys: a character typed with AltGr (ś on S, @ on Q) is no shortcut and reaches its field; Ctrl+S still saves there", typed.altgr === false && typed.ctrl === true, JSON.stringify(typed));
+    t.ok("... a key of another script still counts by its place (Ctrl+Я is Ctrl+Z), a Latin letter by what it types", typed.letters.join() === ",,z,z,s", typed.letters.join());
     await chrome.ev("Cutaway.editor.menus().find((m) => m[0] === 'Edit')[1][0].run(); 1");
     t.ok("paint: Edit > Undo goes to the paint view", JSON.stringify(await row()) === JSON.stringify(orig));
     await key("KeyY", { ctrlKey: true });

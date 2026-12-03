@@ -988,12 +988,15 @@ Cutaway.editor = (function () {
   /**
    * The letter a key types, in lower case, for the editor's shortcuts: by what it types, so Ctrl+Z is the key with Z on it on
    * every layout (a German keyboard has its Z where an American one has its Y, and KeyboardEvent.code names the place); a key
-   * that types no Latin letter (another script) by its place. "" for no letter.
+   * that types no Latin letter (another script) by its place. A key typed with AltGr (it comes as Ctrl and Alt) that makes a
+   * character of its own (ś on a Polish S, @ on a German Q) is typing, no shortcut. "" for no letter.
    * @param {KeyboardEvent} e
    */
   function letter(e) {
     const k = e.key?.length === 1 ? e.key.toLowerCase() : "";
-    return /^[a-z]$/.test(k) ? k : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : "";
+    if (/^[a-z]$/.test(k)) return k;
+    if (k && e.ctrlKey && e.altKey) return "";
+    return /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : "";
   }
 
   /** @param {KeyboardEvent} e */
