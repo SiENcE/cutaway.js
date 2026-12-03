@@ -160,9 +160,10 @@ Cutaway.acts = (function () {
     // flags a fresh act keeps from the act before (not on a new game or a start from the title)
     const kept = !o.fresh && a.fresh ? (a.keep ?? []).filter((f) => Cutaway.state.flag(f) !== undefined).map((f) => [f, Cutaway.state.flag(f)]) : [];
     if (o.fresh || a.fresh) reset();
+    if (o.fresh) Cutaway.save.foreign = false;           // a new game is the player's own (after the editor watched the solver's)
     for (const [f, v] of kept) Cutaway.state.set(f, v);
     current = id;
-    unlock(id);
+    if (!Cutaway.save.foreign) unlock(id);               // (an act the solver's game goes on into is none the player has begun)
     // whoever plays the act already plays its start: a give or a place without an actor is theirs (after a fresh begin nobody plays)
     if (a.actor) Cutaway.scene.setActive(a.actor);
     if (film) await prologue(film);

@@ -675,6 +675,11 @@ The page loads each layer file after the game's own data.
   stands before the click that began it, with none of its steps done. The autosave of a room change inside a
   script (a `goto`) is written when that script has ended, with all of it. The pause menu offers no hint while a
   script runs. `Cutaway.save.capture({ live: true })` is the game as it is right now, for tools.
+- **A game that isn't the player's own writes no autosave.** `Cutaway.save.apply(data, { foreign: true })` puts the game in
+  a state as a foreign one (the editor watching the solver's ways does): no autosave is written of it, on a room change or
+  on the way to the title, and an act it goes on into isn't unlocked for the title, so the player's own stays; a slot is
+  still written when asked. `Cutaway.save.foreign` says so.
+  A save loaded (without `foreign`) or a new game is the player's own again.
 - **When the game is replaced, the scripts under way end first** (`Cutaway.script.abort()`; loading a save and
   going back to the title do it): no further step runs, and what the steps under way wait for is let go (the
   line, a card, open choices, walks, animations, waits), so nothing of the old game happens to the one that

@@ -1,7 +1,8 @@
 // Cutaway.js saves: versioned JSON in localStorage, one autosave (written on every room change, once the script
 // that changed the room has ended) and numbered manual slots. A script can't be saved half-way: while one runs,
 // a save is of the game as it was just before it (`hold`; script.js holds it for every script). A save holds the game state, every actor's room and position, the party
-// and the current room. Games set an id and version, and a migrate hook for older saves:
+// and the current room. A game that isn't the player's own writes no autosave (`foreign`: the editor putting the game in a
+// state of the solver's, to watch its ways), so theirs stays. Games set an id and version, and a migrate hook for older saves:
 //   Cutaway.save.configure({ id: "demo", version: 2, migrate: (data, from) => data })
 "use strict";
 
@@ -30,6 +31,8 @@ Cutaway.save = (function () {
   let pending = false;
   /** @type {SaveData | null} what a save writes while something plays that can't be saved half-way (game time's moments) */
   let held = null;
+  /** the game in play isn't the player's own (apply's `foreign`): no autosave is written of it, until a save is loaded or a new game begins */
+  let foreign = false;
 
   /** @param {string | number} slot */
   function key(slot) { return `cutaway.${gameId}.save.${slot}`; }
@@ -52,10 +55,12 @@ Cutaway.save = (function () {
   }
 
   /**
-   * Store the current game in a slot ("auto" or a number).
+   * Store the current game in a slot ("auto" or a number). No autosave of a game that isn't the player's own (`foreign`);
+   * a slot is written all the same: that is asked for.
    * @param {string | number} slot
    */
   function write(slot) {
+    if (slot === "auto" && foreign) return false;
     const d = capture();
     if (!d) return false;
     try { localStorage.setItem(key(slot), JSON.stringify(d)); } catch (e) { console.warn("Cutaway: save failed", e); return false; }
@@ -79,11 +84,14 @@ Cutaway.save = (function () {
   }
 
   /**
-   * Restore a saved game.
-   * @param {SaveData} d
+   * Restore a saved game. `foreign`: it isn't the player's own game (the editor's replay puts the game in a state of the
+   * solver's and plays its moves): no autosave is written from here on, so the player's own stays as it is, until a save
+   * is loaded without it or a new game begins.
+   * @param {SaveData} d @param {{foreign?: boolean}} [o]
    */
-  async function apply(d) {
+  async function apply(d, o = {}) {
     await Cutaway.script.abort();                          // what was under way must not go on in the game that comes
+    foreign = !!o.foreign;
     loading = true;
     try {
       Cutaway.ui.hold(null);
@@ -111,6 +119,10 @@ Cutaway.save = (function () {
     hold(d) { held = d; },
     /** Is a save held (something plays that can't be saved half-way)? */
     get held() { return !!held; },
+    /** Is the game in play not the player's own (no autosave is written of it)? A new game makes it theirs again. */
+    get foreign() { return foreign; },
+    /** @param {boolean} v */
+    set foreign(v) { foreign = v; },
     /** @param {string | number} slot */
     async load(slot) { const d = read(slot); if (!d) return false; await apply(d); return true; },
     /** @param {string | number} slot */

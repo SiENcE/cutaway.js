@@ -352,7 +352,10 @@ The wheel zooms, a drag moves, a double click fits everything in.
   selects the step of the move last played, **Stop** lets go of the way (the game stays as it is). After each
   move the game's state is compared with the solver's: where the game in the page goes another way than in the
   tools (a difference between the browser and Node, a script that depends on the frame clock), it stops and lists
-  what differs. **Soft-locks** and **no fitting hint** list the nearest ones (30 at most) with the moves to
+  what differs. None of this is saved over your own game: from the first way or state watched no autosave is written
+  and no act is unlocked for the title (also when you play on by hand from a state of the solver's), until you load a save
+  or begin a new game; a slot, and the
+  State tab's slot "dev", are written when you ask. **Soft-locks** and **no fitting hint** list the nearest ones (30 at most) with the moves to
   them: **Open** puts the game in that state as the solver found it (the State tab shows the hint for it),
   **Play the way there** plays the moves to it from the start. A step of the winning way in the chart has
   **Play the way from here**. Data made before the ways were kept says so: make it again. **▶ Play all runs**

@@ -65,6 +65,22 @@ export default async function (t) {
     await C.save.apply(saved);
     t.ok("acts: loading brings the state back", C.state.flag("got_key") && C.acts.current === "act1");
     t.ok("acts: begun acts stay unlocked", C.acts.unlocked().includes("act1"));
+    // a game that isn't the player's own (the editor puts the game in a state of the solver's): no autosave of it, so the
+    // player's own stays; a slot is written when asked; a save loaded or a new game is the player's own again
+    C.save.init();                                         // (the tools' boot leaves the autosave out)
+    C.save.write("auto");
+    const own = JSON.stringify(C.save.read("auto")), other = C.scene.room.id === "hall" ? "yard" : "hall";
+    await C.save.apply(saved, { foreign: true });
+    await C.scene.load(other);
+    t.ok("save: a foreign game writes no autosave when a room is entered", C.save.foreign && JSON.stringify(C.save.read("auto")) === own, C.save.read("auto")?.room);
+    t.ok("... nor when asked for one (the menu's way to the title), but a slot", C.save.write("auto") === false && JSON.stringify(C.save.read("auto")) === own && C.save.write(3) === true && C.save.read(3)?.room === other);
+    C.save.remove(3);
+    await C.save.apply(saved);
+    await C.scene.load(other);
+    t.ok("... a save loaded is the player's own again: the autosave is written", !C.save.foreign && C.save.read("auto")?.room === other);
+    await C.save.apply(saved, { foreign: true });
+    await C.acts.begin("act1", { fresh: true });
+    t.ok("... and so is a new game", !C.save.foreign && C.save.read("auto")?.room === C.scene.room.id && C.save.read("auto")?.state.flags.got_key === undefined);
   }
   {
     // a second act: { act: "next" } goes on to it; in a demo of act 1 it ends the game instead
@@ -73,6 +89,12 @@ export default async function (t) {
     const a = await demo(second);
     await ride(a.C);
     t.ok("acts: next begins the next act", a.C.acts.current === "act2" && a.C.scene.room.id === "yard" && a.C.state.flag("night") && !a.run.ended);
+    t.ok("acts: an act begun is unlocked for the title", a.C.acts.unlocked().includes("act2"));
+    // ... but not one a foreign game goes on into (the editor watching the solver's way to an act's end)
+    const w = await demo(second);
+    await w.C.save.apply(w.C.save.capture(), { foreign: true });
+    await ride(w.C);
+    t.ok("acts: an act a foreign game begins isn't unlocked", w.C.acts.current === "act2" && !w.C.acts.unlocked().includes("act2"), w.C.acts.unlocked().join());
     const b = await demo(second, { demo: { acts: ["act1"], link: "https://example.org" } });
     await ride(b.C);
     t.ok("acts: a demo ends before an act it doesn't have", b.run.ended && b.C.acts.current === "act1");

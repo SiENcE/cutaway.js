@@ -29,7 +29,8 @@ export default async function (t) {
     await chrome.open(`${s.url}index.html?manual&act=act1&edit&studio=${s.token}`);
     for (let i = 0; i < 60 && !(await chrome.ev(`!!(${E} && ${G} && ${E}.studio.available)`)); i++) await sleep(100);
     await chrome.ev(`${E}.show("connections"); ${E}.refresh(); 1`);
-    await sleep(300);
+    // (the tasks come from the studio a moment after the tab: wait for them, a fixed pause was too short on a busy machine)
+    for (let i = 0; i < 100 && !(await chrome.ev(`[...document.querySelectorAll("button")].some((b) => b.textContent === "graph: demo")`)); i++) await sleep(100);
     const buttons = await chrome.ev(`[...document.querySelectorAll(".cw-panel button, button")].map((b) => b.textContent)`);
     t.ok("connections: the tab offers the game's graph tasks", buttons.includes("graph: demo") && !buttons.includes("hello"), buttons.join(" | "));
     // the task from the tab: it runs graph.mjs through the studio, then loads what it wrote
@@ -66,6 +67,10 @@ export default async function (t) {
     await chrome.ev(`${E}.show("connections"); ${E}.refresh(); 1`);
     await sleep(200);
     const moves = await chrome.ev(`${G}.data.replay.turns.reduce((n, t) => n + t.moves.length, 0)`);
+    // the developer's own game: an autosave and what the title has unlocked, which watching the solver must leave alone
+    const AUTO = `localStorage.getItem("cutaway.cutaway-demo.save.auto")`;
+    await chrome.ev(`(() => { const d = Cutaway.save.capture({ live: true }); d.state.flags.my_own_game = true; localStorage.setItem("cutaway.cutaway-demo.save.auto", JSON.stringify(d)); })(); 1`);
+    const mine = await chrome.ev(AUTO);
     await chrome.ev(`[...document.querySelectorAll("button")].find((b) => /The winning way/.test(b.textContent)).click(); 1`);
     for (let i = 0; i < 50 && !(await chrome.ev(`!!${R}.plan`)); i++) await sleep(100);
     await sleep(300);
@@ -77,6 +82,9 @@ export default async function (t) {
     for (let i = 0; i < 900 && (await chrome.ev(`${R}.busy || ${R}.playing`)); i++) await sleep(100);
     const end = await chrome.ev(`({ note: ${R}.note, turn: ${R}.at.turn, turns: ${G}.data.replay.turns.length, ended: ${R}.ended })`);
     t.ok("watch: it plays the way to the game's end, as the solver did", end.ended && end.turn === end.turns && /ended after move/.test(end.note), JSON.stringify(end));
+    t.ok("watch: the developer's autosave is as it was (the way went through rooms: none of it was saved over it)", !!mine && /my_own_game/.test(mine) && (await chrome.ev(AUTO)) === mine,
+      String(await chrome.ev(`JSON.parse(${AUTO} ?? "{}").room`)));
+    t.ok("... the game it plays is marked as not the developer's own", await chrome.ev(`Cutaway.save.foreign === true`));
     await chrome.ev(`${R}.jump(3)`);
     const diff = await chrome.ev(`${R}.differences(Cutaway.save.capture({ live: true }), ${G}.data.replay.turns[3].snap)`);
     t.ok("watch: a jump puts the game in the solver's state before that move (after the end card, too)", diff.length === 0 && (await chrome.ev(`${R}.at.turn === 3 && ${E}.paused && !Cutaway.acts.titleOpen && !Cutaway.menu.card`)), diff.join(" | "));

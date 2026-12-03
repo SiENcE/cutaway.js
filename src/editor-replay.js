@@ -6,7 +6,8 @@
 // walks, the lines are said, a dialogue's choices show a moment before the solver's is taken, a card a moment
 // before it goes; faster runs the clock on by more each frame. After each turn the game's state is compared with
 // the solver's: where it went another way (the browser plays it otherwise than the tools' vm), it stops and says
-// what differs.
+// what differs. None of it is the developer's own game: it is put there as a foreign one (Cutaway.save.apply), so no autosave
+// is written while the ways play or while a state is tried out by hand, and the developer's own autosave stays.
 "use strict";
 
 /**
@@ -184,7 +185,7 @@
       for (let i = 0; i < 100 && toTitle && !Cutaway.acts.titleOpen; i++) { Cutaway.clock.advance(100); await new Promise((r) => setTimeout(r, 0)); }
     }
     ended = false;
-    await Cutaway.save.apply(snap);
+    await Cutaway.save.apply(snap, { foreign: true });    // (the solver's game, not the developer's: no autosave of it)
     Cutaway.scene.cameraFollow?.();
   }
 
