@@ -26,7 +26,7 @@
 //   POST run?task=t[&vars=json] run a task: { code, output }; vars fill its {name} parts (letters, digits, _ . - only)
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,7 +43,8 @@ const DEFAULTS = {
  * and the token.
  * @param {string} pagePath
  */
-export function studio(pagePath, { quiet = false, root = "" } = {}) {
+export function studio(pagePath, { quiet = false, root = "", taskMs = 600000 } = {}) {
+  const TASK_MS = taskMs;
   const PAGE = resolve(pagePath), ROOT = root ? resolve(root) : dirname(PAGE);
   if (!existsSync(PAGE)) throw new Error(`no page ${PAGE}`);
   const log = (/** @type {string} */ m) => { if (!quiet) console.log(m); };
@@ -55,11 +56,22 @@ export function studio(pagePath, { quiet = false, root = "" } = {}) {
       page: relative(ROOT, PAGE).split(sep).join("/") };
   }
 
-  /** A path inside the game's folder, or null. @param {string | null} p */
+  const REAL = realpathSync.native(ROOT);
+  /**
+   * A path inside the game's folder, or null. Inside by its text, and where it really is: the nearest part of it that
+   * exists, its links and junctions followed, lies in the folder too (a junction in a writable folder led out of it).
+   * @param {string | null} p
+   */
   function inside(p) {
     if (!p || isAbsolute(p) || p.includes("\0")) return null;
     const full = resolve(ROOT, p), rel = relative(ROOT, full);
-    return rel && !rel.startsWith("..") && !isAbsolute(rel) ? full : null;
+    if (!rel || rel.startsWith("..") || isAbsolute(rel)) return null;
+    let at = full;
+    while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+    let real = "";
+    try { real = realpathSync.native(at); } catch { return null; }
+    const r = relative(REAL, real);
+    return r.startsWith("..") || isAbsolute(r) ? null : full;
   }
   /** May the editor write there? Only inside the listed folders, only these kinds of files. @param {string} full */
   function writable(full) {
@@ -76,14 +88,25 @@ export function studio(pagePath, { quiet = false, root = "" } = {}) {
     return new Promise((ok, fail) => { const parts = []; req.on("data", (d) => parts.push(d)); req.on("end", () => ok(Buffer.concat(parts))); req.on("error", fail); });
   }
 
+  /**
+   * An argument as cmd reads it whole: quoted, its quotes doubled, unless it is a plain word. (A task run through the
+   * shell on Windows had its arguments put together unquoted: a space or an & in studio.json's task split or ran it.)
+   * @param {string} a
+   */
+  const cmdArg = (a) => (/^[\w.\/:=@,+-]+$/.test(a) ? a : `"${a.replace(/"/g, '""')}"`);
   /** Run one of the game's tasks (an argv list), at most 10 minutes. @param {string[]} argv */
   function runTask(argv) {
     return new Promise((done) => {
-      const p = spawn(argv[0], argv.slice(1), { cwd: ROOT, shell: process.platform === "win32" && !/\.(exe|com)$/i.test(argv[0]) && argv[0] !== "node" });
+      const shell = process.platform === "win32" && !/\.(exe|com)$/i.test(argv[0]) && argv[0] !== "node";
+      const p = shell ? spawn(argv.map(cmdArg).join(" "), { cwd: ROOT, shell: true }) : spawn(argv[0], argv.slice(1), { cwd: ROOT });
       let out = "";
       const add = (d) => { out += d; if (out.length > 400000) out = out.slice(-300000); };
       p.stdout.on("data", add); p.stderr.on("data", add);
-      const timer = setTimeout(() => p.kill(), 600000);
+      // after ten minutes the task goes, with what it started (on Windows p.kill() ended only the shell: its children ran on)
+      const timer = setTimeout(() => {
+        if (process.platform === "win32" && p.pid) spawn("taskkill", ["/pid", String(p.pid), "/T", "/F"]);
+        else p.kill();
+      }, TASK_MS);
       p.on("close", (code) => { clearTimeout(timer); done({ code, output: out }); });
       p.on("error", (e) => { clearTimeout(timer); done({ code: -1, output: String(e) }); });
     });
@@ -140,8 +163,13 @@ export function studio(pagePath, { quiet = false, root = "" } = {}) {
   /** @param {import("node:http").ServerResponse} res @param {number} code @param {any} data */
   function send(res, code, data) { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(data)); }
 
+  /** the port it listens on (the Host header must name it) */
+  let PORT = 0;
   const server = createServer(async (req, res) => {
     try {
+      // only this machine by its own names: a page whose name was made to point here (DNS rebinding) sends another host
+      const host = String(req.headers.host ?? "");
+      if (host !== `127.0.0.1:${PORT}` && host !== `localhost:${PORT}`) return send(res, 403, { error: "wrong host" });
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname.startsWith("/__studio/")) return await api(req, res, url);
       if (req.method !== "GET") return send(res, 405, { error: "read only" });
@@ -157,6 +185,7 @@ export function studio(pagePath, { quiet = false, root = "" } = {}) {
   function start(port) {
     return new Promise((ok) => server.listen(port, "127.0.0.1", () => {
       const a = /** @type {any} */ (server.address());
+      PORT = a.port;
       ok({ url: `http://127.0.0.1:${a.port}/`, token: TOKEN, close: () => server.close() });
     }));
   }

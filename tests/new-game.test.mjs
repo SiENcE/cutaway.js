@@ -23,6 +23,11 @@ export default async function (t) {
   t.ok("new-game: solve --full: no soft-locks, every state has a hint", s.code === 0 && /no soft-locks/.test(s.out) && /every state on the way has one/.test(s.out), s.out.slice(-300));
   const p = run("node", ["lib/cutaway/tools/play.mjs", "index.html"], dir);
   t.ok("new-game: played through with real clicks", p.code === 0 && /all passed/.test(p.out), p.out.slice(-400));
+  // a title with a backslash and quotes: the game's file still reads (it broke at the backslash)
+  const odd = join(base, "odd"), title = 'Back\\slash "Quote"';
+  const made2 = run("node", [resolve("tools/new-game.mjs"), odd, "--title", title], resolve("."));
+  const v2 = made2.code === 0 ? run("node", ["lib/cutaway/tools/validate.mjs", "index.html"], odd) : made2;
+  t.ok("new-game: a title with a backslash and quotes", v2.code === 0 && /0 errors/.test(v2.out) && readFileSync(join(odd, "game", "game.js"), "utf8").includes(JSON.stringify(title)), v2.out.slice(-300));
   writeFileSync(join(base, "other.txt"), "x");
   const again = run("node", [resolve("tools/new-game.mjs"), base], resolve("."));
   t.ok("new-game: a folder that isn't empty is refused", again.code !== 0 && /not empty/.test(again.out), again.out);

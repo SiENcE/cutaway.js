@@ -18,6 +18,10 @@ Help > Editor guide, with the engine's reference beside it (everything a game's 
 - **The indicator** at the top right: "studio ●" the studio is connected, "studio ○" it isn't. The studio
   opens the page at `…/index.html?edit&studio=<token>` and prints that address: the token is its key, so a
   page without it (typed by hand, opened as a file, an old tab) gets no studio. Open the printed address.
+  The studio answers only this machine by its own names (`127.0.0.1` or `localhost` with its port: a page whose
+  name was made to point here gets nothing), reads and writes only inside the game's folder (a link or junction
+  in it that leads out counts as outside), quotes a task's arguments for cmd on Windows, and ends a task after
+  ten minutes with everything it started.
 - **Play** (the ▶ button, or F10) closes the editor and plays from where you are; F10 again opens it.
   F9 shows the debug overlay.
 - **The game is paused** while the editor is open: nobody walks, scripts and sequences wait, scrolling

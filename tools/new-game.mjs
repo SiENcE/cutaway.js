@@ -50,16 +50,20 @@ set -e
 cd "$(dirname "$0")/.."
 ENGINE="\${1:-${ENGINE.replace(/\\/g, "/")}}"
 [ -f "$ENGINE/src/core.js" ] || { echo "no engine at $ENGINE"; exit 1; }
-rm -rf lib/cutaway
-mkdir -p lib/cutaway/tools/lib
-cp -r "$ENGINE"/src/. lib/cutaway/
-cp "$ENGINE/LICENSE" lib/cutaway/LICENSE
-for t in ${TOOLS.join(" ")}; do cp "$ENGINE/tools/$t.mjs" lib/cutaway/tools/; done
-for f in graph.html music-lab.html check_pixels.py plot_audio.py; do [ -f "$ENGINE/tools/$f" ] && cp "$ENGINE/tools/$f" lib/cutaway/tools/; done
-cp "$ENGINE"/tools/lib/*.mjs lib/cutaway/tools/lib/
+# into a folder beside it first, then swapped: a copy that fails half way leaves the engine there as it was
+NEW=lib/cutaway.new
+rm -rf "$NEW"
+mkdir -p "$NEW/tools/lib"
+cp -r "$ENGINE"/src/. "$NEW/"
+cp "$ENGINE/LICENSE" "$NEW/LICENSE"
+for t in ${TOOLS.join(" ")}; do cp "$ENGINE/tools/$t.mjs" "$NEW/tools/"; done
+for f in graph.html music-lab.html check_pixels.py plot_audio.py; do if [ -f "$ENGINE/tools/$f" ]; then cp "$ENGINE/tools/$f" "$NEW/tools/"; fi; done
+cp "$ENGINE"/tools/lib/*.mjs "$NEW/tools/lib/"
 version=$(node -p "require('$ENGINE/package.json').version")
 commit=$(git -C "$ENGINE" rev-parse --short HEAD 2>/dev/null || echo "none")
-printf 'Cutaway.js %s, commit %s, synced %s\\n' "$version" "$commit" "$(date +%Y-%m-%d)" > lib/cutaway/VERSION.txt
+printf 'Cutaway.js %s, commit %s, synced %s\\n' "$version" "$commit" "$(date +%Y-%m-%d)" > "$NEW/VERSION.txt"
+rm -rf lib/cutaway
+mv "$NEW" lib/cutaway
 cat lib/cutaway/VERSION.txt
 `);
 
@@ -153,7 +157,7 @@ out("game/game.js", `// ${title}: the game's data (made by tools/new-game.mjs: c
     look: "That's me.",
   });
 
-  Cutaway.act("act1", { title: "Act 1", name: "${title.replace(/"/g, '\\"')}", room: "start", actor: "hero" });
+  Cutaway.act("act1", { title: "Act 1", name: ${JSON.stringify(title)}, room: "start", actor: "hero" });
 
   // the first that holds is the hint for now; each asks again more plainly
   Cutaway.hints([
@@ -163,7 +167,7 @@ out("game/game.js", `// ${title}: the game's data (made by tools/new-game.mjs: c
   ]);
 
   Cutaway.start({ width: 320, height: 180, actor: "hero", id: "${id}", version: 1, languages: ["en"],
-    title: { room: "start", name: "${title.replace(/"/g, '\\"')}", tagline: "A game made with Cutaway.js", footer: "Cutaway.js " + Cutaway.version } });
+    title: { room: "start", name: ${JSON.stringify(title)}, tagline: "A game made with Cutaway.js", footer: "Cutaway.js " + Cutaway.version } });
 })();
 `);
 out("game/edits.js", `// The editor's layer: properties and scripts changed in the editor (Things, Scripts, Dialogue) are saved here

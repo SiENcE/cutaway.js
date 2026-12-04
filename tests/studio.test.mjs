@@ -1,6 +1,7 @@
 // The studio server (tools/studio.mjs) on a throwaway game folder: it serves the page, wants its token,
 // reads and writes only inside the folders the game allows, lists folders and runs the game's tasks.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, symlinkSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { studio, winArg } from "../tools/studio.mjs";
@@ -11,7 +12,14 @@ export default async function (t) {
   writeFileSync(join(dir, "index.html"), "<!doctype html><title>game</title>");
   mkdirSync(join(dir, "game"));
   writeFileSync(join(dir, "game", "a.js"), "// a");
-  writeFileSync(join(dir, "studio.json"), JSON.stringify({ write: ["game"], tasks: { hello: ["node", "-e", "console.log(6 * 7)"], echo: ["node", "-e", "console.log(process.argv[1])", "{room}"] } }));
+  writeFileSync(join(dir, "studio.json"), JSON.stringify({ write: ["game"], tasks: { hello: ["node", "-e", "console.log(6 * 7)"], echo: ["node", "-e", "console.log(process.argv[1])", "{room}"],
+    // through cmd on Windows: an argument with an & stays one; a task that outlives its time goes with what it started
+    amp: ["cmd", "/c", "echo", "a&b c"], late: ["cmd", "/c", "node", "late.js"] } }));
+  writeFileSync(join(dir, "late.js"), "setTimeout(() => require('fs').writeFileSync('late.txt', 'x'), 4000);");
+  // a junction (a link to a folder) inside a writable folder, leading out of the game's folder
+  const away = mkdtempSync(join(tmpdir(), "cutaway-away-"));
+  let linked = true;
+  try { symlinkSync(away, join(dir, "game", "out"), "junction"); } catch { linked = false; }
   const s = await studio(join(dir, "index.html"), { quiet: true }).start(0);
   const call = (path, o = {}) => fetch(s.url + "__studio/" + path, { ...o, headers: { "x-studio-token": s.token, ...(o.headers ?? {}) } });
   try {
@@ -21,6 +29,15 @@ export default async function (t) {
     t.ok("studio: config with the defaults", cfg.page === "index.html" && cfg.layers.room === "game/rooms/{id}.geo.js" && cfg.write[0] === "game");
     t.ok("studio: writes inside an allowed folder", (await call("write?path=game/rooms/b.geo.js", { method: "PUT", body: "// b" })).ok && readFileSync(join(dir, "game", "rooms", "b.geo.js"), "utf8") === "// b");
     const refused = await Promise.all(["../evil.js", "index.html", "art/x.js", "game/x.exe", "/etc/passwd"].map(async (p) => (await call("write?path=" + encodeURIComponent(p), { method: "PUT", body: "x" })).status));
+    if (linked) {
+      const via = (await call("write?path=game/out/evil.js", { method: "PUT", body: "x" })).status, read = (await call("read?path=game/out/x.js")).status;
+      t.ok("studio: a junction out of the folder is outside it: no write, no read", via === 403 && !existsSync(join(away, "evil.js")) && read === 404, `${via} ${read}`);
+    }
+    // another host's name in the request (a page whose name points here: DNS rebinding) gets nothing
+    const port = new URL(s.url).port;
+    const foreign = await new Promise((ok) => request({ host: "127.0.0.1", port, path: "/", headers: { host: `evil.example:${port}` } }, (res) => { res.resume(); ok(res.statusCode); }).end());
+    const own = await new Promise((ok) => request({ host: "127.0.0.1", port, path: "/", headers: { host: `localhost:${port}` } }, (res) => { res.resume(); ok(res.statusCode); }).end());
+    t.ok("studio: a request naming another host is refused, localhost served", foreign === 403 && own === 200, `${foreign} ${own}`);
     t.ok("studio: refuses to write elsewhere", refused.every((c) => c === 403) && !existsSync(join(dir, "..", "evil.js")), refused.join(" "));
     writeFileSync(join(dir, "game", "gone.png"), "x");
     const removed = (await call("remove?path=game/gone.png", { method: "DELETE" })).status;
@@ -44,8 +61,19 @@ export default async function (t) {
     t.ok("studio: a task's {room} filled in", v.code === 0 && v.output.trim() === "kessel_lobby", JSON.stringify(v));
     const bad = await Promise.all(["../x", "a b", "x;rm", "$(y)"].map(async (room) => (await call("run?task=echo&vars=" + encodeURIComponent(JSON.stringify({ room })), { method: "POST" })).status));
     t.ok("studio: refuses what isn't a plain name, and a part left unfilled", bad.every((c) => c === 400) && (await call("run?task=echo", { method: "POST" })).status === 400, bad.join(" "));
+    if (process.platform === "win32") {
+      const amp = await (await call("run?task=amp", { method: "POST" })).json();
+      t.ok("studio: on Windows a task's argument with & and a space stays one (quoted for cmd)", amp.code === 0 && amp.output.includes("a&b c"), JSON.stringify(amp));
+      // a task past its time: what it started goes with it (taskkill /T); on its own the shell went and its child ran on
+      const s2 = await studio(join(dir, "index.html"), { quiet: true, taskMs: 800 }).start(0);
+      await fetch(s2.url + "__studio/run?task=late", { method: "POST", headers: { "x-studio-token": s2.token } });
+      await new Promise((r) => setTimeout(r, 5000));
+      s2.close();
+      t.ok("studio: a task past its time is ended with its children", !existsSync(join(dir, "late.txt")));
+    }
   } finally {
     s.close();
     rmSync(dir, { recursive: true, force: true });
+    rmSync(away, { recursive: true, force: true });
   }
 }
