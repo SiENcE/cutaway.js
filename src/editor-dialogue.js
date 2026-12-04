@@ -64,7 +64,9 @@
   /** The game gets the tree; the view is built again (unless a field changed in place). @param {boolean} [again] */
   function commit(again = true) {
     if (!modelOf) return;
-    Cutaway.edits.change("dialogs", modelOf, clone(model));
+    // the game's own tree again (an undo to the start): the layer forgets it rather than keep a copy that outvotes the game's file
+    if (JSON.stringify(model) === JSON.stringify(Cutaway.edits.original("dialogs", modelOf))) Cutaway.edits.revert("dialogs", modelOf);
+    else Cutaway.edits.change("dialogs", modelOf, clone(model));
     E.modules.things?.touch();
     changed++;
     if (again) render();

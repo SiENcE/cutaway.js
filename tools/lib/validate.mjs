@@ -417,6 +417,7 @@ export function validate(C, o = {}) {
   }
 
   for (const p of C.room.geometryIssues?.() ?? []) err("geometry", p);
+  for (const h of C.edits?.orphans?.() ?? []) warn("edits layer", `a hotspot "${h}" its room doesn't have: left out (take it out of the layer)`);
 
   for (const a of C.actors.all()) {
     const d = a.def, w = `actor ${a.id}`;

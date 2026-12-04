@@ -117,6 +117,40 @@
     for (let k = 1; k < line && i >= 0; k++) i = src.indexOf("\n", i) + 1;
     return Math.max(0, i);
   }
+  /** Where the text is code, not a comment or a string: a test by place. @param {string} src @returns {(at: number) => boolean} */
+  function codeMask(src) {
+    const quoted = new Uint8Array(src.length);
+    for (let i = 0; i < src.length;) {
+      const c = src[i];
+      let e = -1;
+      if (c === '"' || c === "'" || c === "`") e = strEnd(src, i);
+      else if (src.startsWith("//", i)) { e = src.indexOf("\n", i); if (e < 0) e = src.length; }
+      else if (src.startsWith("/*", i)) { e = src.indexOf("*/", i + 2); e = e < 0 ? src.length : e + 2; }
+      if (e < 0) { i++; continue; }
+      quoted.fill(1, i, e);
+      i = e;
+    }
+    return (at) => quoted[at] === 0;
+  }
+  /**
+   * Where `re` matches in the code (not in a comment or a string, so a copy commented out isn't it); of several, the one
+   * nearest a line (1-based: where the game says it was defined). -1: none.
+   * @param {string} src @param {RegExp} re @param {number} [line]
+   */
+  function findCode(src, re, line) {
+    const g = new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g"), code = codeMask(src);
+    /** @type {number[]} */
+    const hits = [];
+    for (let m; (m = g.exec(src));) { if (code(m.index)) hits.push(m.index); if (!m[0]) g.lastIndex++; }
+    if (!hits.length) return -1;
+    if (hits.length === 1 || !line) return hits[0];
+    const off = (/** @type {number} */ h) => Math.abs(lineOf(src, h) - line);
+    return hits.reduce((b, h) => (off(h) < off(b) ? h : b));
+  }
+  /** Does an object node have a spread (...base): its keys aren't all written there. @param {Lit} o */
+  const spreads = (o) => (o.props ?? []).some((p) => p.key === null);
+  /** The end of line the file uses ("\r\n" or "\n"). @param {string} src */
+  const eolOf = (src) => (src.includes("\r\n") ? "\r\n" : "\n");
   /**
    * The arguments of a call on a line: the first match of `re` (ending at its opening bracket) on that line,
    * or on the next lines when a call begins further up (a call in a loop names the line of its own text).
@@ -148,8 +182,13 @@
     const last = o.props?.[o.props.length - 1]?.node, at = last ? last.e : o.s + 1;
     return src.slice(0, at) + `${last ? ", " : " "}${key}: ${text}` + src.slice(at);
   }
-  /** Take a key out of an object node (with its comma). @param {string} src @param {Lit} o @param {string} key */
+  /**
+   * Take a key out of an object node (with its comma). Null for an object with a spread: its value would come back from
+   * the spread (and with the key first, the object was written as {}).
+   * @param {string} src @param {Lit} o @param {string} key @returns {string | null}
+   */
   function removeKey(src, o, key) {
+    if (spreads(o)) return null;
     const props = o.props ?? [], k = props.findIndex((p) => p.key === key), it = props[k], prev = props[k - 1], next = props[k + 1];
     if (!it || it.ks === undefined) return src;
     if (prev) return src.slice(0, prev.node.e) + src.slice(it.node.e);
@@ -217,8 +256,9 @@
       for (let o = oi + pairs; o < ko; o++) out.push(takeOut(src, items, o));
       if (kn - ni > pairs) {
         const add = nv.slice(ni + pairs, kn), after = oi + pairs - 1;
-        if (after >= 0) { const ref = items[after], ind = indentAt(src, ref.s); out.push({ s: ref.e, e: ref.e, text: add.map((x) => `,\n${ind}${lit(x)}`).join("") }); }
-        else { const ref = items[0], ind = indentAt(src, ref.s); out.push({ s: ref.s, e: ref.s, text: add.map((x) => `${lit(x)},${alone(src, ref) ? "\n" + ind : " "}`).join("") }); }
+        const eol = eolOf(src);
+        if (after >= 0) { const ref = items[after], ind = indentAt(src, ref.s); out.push({ s: ref.e, e: ref.e, text: add.map((x) => `,${eol}${ind}${lit(x)}`).join("") }); }
+        else { const ref = items[0], ind = indentAt(src, ref.s); out.push({ s: ref.s, e: ref.s, text: add.map((x) => `${lit(x)},${alone(src, ref) ? eol + ind : " "}`).join("") }); }
       }
       oi = ko + 1; ni = kn + 1;
     }
@@ -231,7 +271,7 @@
     const rest = src.slice(e, src.indexOf("\n", e) < 0 ? src.length : src.indexOf("\n", e));
     const ls = src.lastIndexOf("\n", it.s - 1) + 1;
     // alone on its line (perhaps with a comment after it): the line goes
-    if (alone(src, it) && /^[ \t]*(\/\/.*)?$/.test(rest) && !(items[i + 1] && items[i + 1].s < e + rest.length)) return { s: ls, e: e + rest.length + 1, text: "" };
+    if (alone(src, it) && /^[ \t]*(\/\/[^\r\n]*)?\r?$/.test(rest) && !(items[i + 1] && items[i + 1].s < e + rest.length)) return { s: ls, e: e + rest.length + 1, text: "" };
     while (src[e] === " ") e++;
     return { s: it.s, e, text: "" };
   }
@@ -249,10 +289,12 @@
       if (f && ["then", "else", "once"].includes(k) && f.t === "arr" && Array.isArray(ov[k]) && Array.isArray(nv[k])) { patchArr(src, f, ov[k], nv[k], out); continue; }
       if (f && hasCode(f)) throw new Error("computed");
       if (f) out.push({ s: f.s, e: f.e, text: lit(nv[k]) });
+      else if (k in ov && spreads(node)) throw new Error("computed");          // its value comes from the spread: nothing here to change
     }
     if (added.length) { const last = node.props?.[node.props.length - 1]?.node, at = last ? last.e : node.s + 1; out.push({ s: at, e: at, text: added.map((k) => `${last ? ", " : " "}${/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k)}: ${lit(nv[k])}`).join("") }); }
     for (const k of gone) {
       const props = node.props ?? [], i = props.findIndex((p) => p.key === k), it = props[i], prev = props[i - 1], next = props[i + 1];
+      if (!it || spreads(node)) throw new Error("computed");                    // a key the spread gives, or one taken out beside it
       if (prev) out.push({ s: prev.node.e, e: it.node.e, text: "" });
       else if (next && next.ks !== undefined && it.ks !== undefined) out.push({ s: it.ks, e: next.ks, text: "" });
       else whole();
@@ -314,5 +356,5 @@
     return { text };
   }
 
-  E.modules.literal = { skip, value, field, lineOf, lineStart, call, put, setKey, removeKey, valueOf, lit, patchArr, applyEdits, replaceList, hasCode, agrees };
+  E.modules.literal = { skip, value, field, lineOf, lineStart, call, put, setKey, removeKey, valueOf, lit, patchArr, applyEdits, replaceList, hasCode, agrees, findCode, spreads };
 })();

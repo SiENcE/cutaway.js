@@ -46,8 +46,8 @@ export default async function (t) {
       const inner = () => Cutaway.room.get("hall").hotspots.shelf.use[0].then[0].then.map((s) => typeof s === "string" ? "line" : Object.keys(s)[0]).join(",");
       const moved = inner(), layer = Cutaway.edits.changed("rooms", "hall", ["hotspots", "shelf", "use"]);
       await key("z", { ctrl: true, code: "KeyZ" });
-      return [rows.length, moved, layer, inner()].join(" ");`);
-    t.ok("blocks: a step moves (Alt+Down), into the game and the layer; Ctrl+Z takes it back", sc === "8 set,give,stinger,line true give,set,stinger,line", sc);
+      return [rows.length, moved, layer, inner(), Cutaway.edits.changed("rooms", "hall", ["hotspots", "shelf", "use"])].join(" ");`);
+    t.ok("blocks: a step moves (Alt+Down), into the game and the layer; Ctrl+Z takes it back, and the layer forgets it", sc === "8 set,give,stinger,line true give,set,stinger,line false", sc);
     const kinds = await run(`const before = JSON.stringify(Cutaway.room.get("hall").hotspots.shelf.use);
       const row = document.querySelectorAll(".cw-centre .cw-step")[5], kind = row.querySelector("select.kind");
       kind.value = "say"; kind.dispatchEvent(new Event("change")); await frame();

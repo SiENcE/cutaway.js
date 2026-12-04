@@ -61,8 +61,38 @@
   /** A patch that sets one path ("a.b.c" or its parts). @param {string | string[]} path @param {any} v */
   const patchOf = (path, v) => (Array.isArray(path) ? path : path.split(".")).slice().reverse().reduce((acc, k) => ({ [k]: acc }), v);
 
-  /** Change a field: in the live data and in the edits layer. @param {Field} f @param {any} v */
-  function change(f, v) {
+  /** @param {any} v @param {number} n */
+  const nums = (v, n) => Array.isArray(v) && v.length === n && v.every((x) => typeof x === "number" && Number.isFinite(x));
+  /** What a field may hold (the rest takes anything): a prop's place is two numbers, never empty (the room couldn't draw it). */
+  const CHECK = /** @type {Record<string, (v: any) => boolean>} */ ({
+    at: (v) => nums(v, 2), anchor: (v) => v === undefined || nums(v, 2), speed: (v) => v === undefined || nums(v, 2),
+    size: (v) => v === undefined || (nums(v, 2) && v[0] > 0 && v[1] > 0),
+    scale: (v) => v === undefined || (v !== null && typeof v === "object" && nums(v.far, 2) && nums(v.near, 2)),
+  });
+  /** @typedef {{sel: string, f: Field, v: any}} FieldStep */
+  /** @type {FieldStep[]} what a field held before each change */
+  let undo = [];
+  /** @type {FieldStep[]} and after it, for redo */
+  let redo = [];
+  /** A field back to what it held. @param {FieldStep[]} from @param {FieldStep[]} to */
+  function step(from, to) {
+    const u = from.pop();
+    if (!u) return;
+    const was = sel;
+    sel = u.sel;
+    to.push({ sel: u.sel, f: u.f, v: JSON.parse(JSON.stringify(get(target(), u.f.path) ?? null)) });
+    change(u.f, u.v ?? undefined, true);
+    sel = was;
+    E.refresh();
+  }
+
+  /**
+   * Change a field: in the live data and in the edits layer. False when the value can't be there (CHECK): nothing changes.
+   * @param {Field} f @param {any} v @param {boolean} [stepping] an undo or redo (kept off the lists)
+   */
+  function change(f, v, stepping = false) {
+    if (CHECK[f.path] && !CHECK[f.path](v)) { E.setStatus(`things: ${f.path} can't be ${JSON.stringify(v) ?? "empty"}${f.hint ? ` (${f.hint})` : ""}`); return false; }
+    if (!stepping) { undo.push({ sel, f, v: JSON.parse(JSON.stringify(get(target(), f.path) ?? null)) }); if (undo.length > 200) undo.shift(); redo = []; }
     const r = room(), [kind, id] = sel.includes(":") ? [sel.slice(0, sel.indexOf(":")), sel.slice(sel.indexOf(":") + 1)] : [sel, ""];
     const p = patchOf(f.path, v);
     if (kind === "actor") Cutaway.edits.change("actors", id, p);
@@ -74,6 +104,7 @@
       if (kind === "room" && f.path === "ambience") Cutaway.sfx.ambience(r.ambience ?? []);
     }
     dirty = true;
+    return true;
   }
 
   /** Where the picked thing's data is in the edits layer: its kind, id and the path in it. @returns {{kind: EditKind, id: string, base: string[]} | null} */
@@ -111,7 +142,12 @@
     const hotspot = sel.startsWith("hot:") ? sel.slice(4) : undefined;
     const view = S.view({ title, value: get(),
       // a sequence always has steps: removed, they are none
-      change: (/** @type {any[] | null} */ v) => { Cutaway.edits.change(w.kind, w.id, patchOf(full, v === null && seq && full[0] === "steps" ? [] : v)); dirty = true; E.refresh(); },
+      change: (/** @type {any[] | null} */ v) => {
+        // back to the game's own script (an undo): the layer forgets it, keeping no copy of the game's own
+        if (v !== null && JSON.stringify(v) === JSON.stringify(Cutaway.edits.original(w.kind, w.id, full))) Cutaway.edits.revert(w.kind, w.id, full);
+        else Cutaway.edits.change(w.kind, w.id, patchOf(full, v === null && seq && full[0] === "steps" ? [] : v));
+        dirty = true; E.refresh();
+      },
       changed: () => Cutaway.edits.changed(w.kind, w.id, full),
       revert: () => { Cutaway.edits.revert(w.kind, w.id, full); E.refresh(); return get(); },
       // a sequence plays in the editor (the game runs for it); other scripts close the editor and run
@@ -149,8 +185,8 @@
   /** An input for a field. @param {Field} f @param {any} obj */
   function input(f, obj) {
     const v = get(obj, f.path), st = {};
-    /** @param {any} x */
-    const set = (x) => { change(f, x); };
+    /** @param {any} x (a value the field can't hold throws: the input shows it red) */
+    const set = (x) => { if (!change(f, x)) throw new Error("not allowed"); };
     if (f.type === "bool") return el("input", { type: "checkbox", checked: !!v, onchange: (/** @type {any} */ e) => set(e.target.checked) });
     if (f.type === "number") return el("input", { type: "number", step: "any", value: v ?? "", style: { ...st, width: "80px" }, onchange: (/** @type {any} */ e) => set(e.target.value === "" ? undefined : Number(e.target.value)) });
     if (f.type === "color") {
@@ -293,9 +329,11 @@
 
   // another room: what belonged to the old one goes (actors, items and sequences stay picked and open)
   E.tab({ id: "things", label: "Things", build, pick, render, save: () => save(),
+    undo: () => step(undo, redo), redo: () => step(redo, undo),
     onRoom() { if (!/^(actor|item|seq):/.test(sel)) sel = "room"; if (open?.kind === "rooms") open = null; },
     selectNone() { if (open) open = null; else sel = "room"; E.refresh(); }, view: () => open?.view ?? null });
   E.modules.things = { get unsaved() { return dirty; }, save, target, pick, get selected() { return sel; }, openScript, get script() { return open; },
     /** Another tab changed the edits layer (the Dialogue tab): it is saved with this one. */
-    touch() { dirty = true; }, select(/** @type {string} */ key) { sel = key; E.refresh(); }, reveal, change: (/** @type {string} */ s, /** @type {Field} */ f, /** @type {any} */ v) => { sel = s; change(f, v); }, FIELDS };
+    touch() { dirty = true; }, select(/** @type {string} */ key) { sel = key; E.refresh(); }, reveal, change: (/** @type {string} */ s, /** @type {Field} */ f, /** @type {any} */ v) => { sel = s; return change(f, v); },
+    undo: () => step(undo, redo), redo: () => step(redo, undo), FIELDS };
 })();

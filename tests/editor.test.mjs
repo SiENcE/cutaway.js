@@ -28,6 +28,19 @@ export default async function (t) {
     t.ok("editor: a corner drags", JSON.parse(await holes()).at(-1)[5] === 158);
     await chrome.ev("window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true }))");
     t.ok("editor: undo", JSON.parse(await holes()).at(-1)[5] === 156);
+    // undo takes back a hotspot drawn with "+ Hotspot" (its shape alone went back: a hotspot without one stayed)
+    const drawn = await chrome.ev("(() => { window.prompt = () => 'drawn_test'; Cutaway.editor.draw('hotspot'); return 1; })()");
+    for (const [x, y] of [[200, 60], [230, 60], [230, 80], [200, 80], [200, 60]]) await chrome.mouse("click", x, y);
+    const made = await chrome.ev("'drawn_test' in Cutaway.room.get('hall').hotspots");
+    await chrome.ev("window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', ctrlKey: true }))");
+    t.ok("editor: undo takes back a hotspot drawn", drawn === 1 && made && !(await chrome.ev("'drawn_test' in Cutaway.room.get('hall').hotspots")));
+    // Things: a prop's place can't be emptied (the room couldn't draw it); a field's change undone
+    const th = await chrome.ev(`(() => {
+      const T = Cutaway.editor.modules.things, p = Cutaway.room.get("hall").props.find((q) => q.id), f = T.FIELDS.prop.find((x) => x.path === "at"), was = JSON.stringify(p.at);
+      const refused = T.change("prop:" + p.id, f, undefined) === false && JSON.stringify(p.at) === was;
+      T.change("prop:" + p.id, f, [p.at[0] + 5, p.at[1]]); const moved = p.at[0];
+      T.undo?.(); return [refused, moved === JSON.parse(was)[0] + 5, JSON.stringify(p.at) === was]; })()`);
+    t.ok("things: an empty place is refused; a field's change undone", th.every(Boolean), JSON.stringify(th));
     await chrome.ev(`Cutaway.editor.select('hole:${before}')`);
     await raw("mouseMoved", 75, 140, 0); await raw("mousePressed", 75, 140, 1, 1); await raw("mouseReleased", 75, 140, 0, 1);
     await raw("mousePressed", 75, 140, 1, 2); await raw("mouseReleased", 75, 140, 0, 2);

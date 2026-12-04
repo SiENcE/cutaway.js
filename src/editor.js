@@ -616,6 +616,28 @@ Cutaway.editor = (function () {
       `Put the file in the game's rooms folder and add <script src=".../${name}"></script> to its index.html, after the room's own script.`;
   }
 
+  /**
+   * What an undo step holds of a room: its shapes, and what they don't say: which hotspots there were (one "+ Hotspot"
+   * added goes again), which props had a baseline of their own (one set the first time is taken back), every hotspot's face.
+   * @param {Room | null} d
+   */
+  function snapshot(d) {
+    return JSON.stringify({ g: geometry(d, { all: true }), ids: Object.keys(d?.hotspots ?? {}),
+      bases: (d?.props ?? []).filter((p) => p.id && p.baseline !== undefined).map((p) => p.id),
+      faces: Object.fromEntries(Object.entries(d?.hotspots ?? {}).map(([k, h]) => [k, h.face ?? null])) });
+  }
+  /** @param {string} s an undo step (snapshot) */
+  function restoreStep(s) {
+    const st = JSON.parse(s), d = room();
+    if (!d) return;
+    restore(st.g);
+    if (!st.ids) return;                                    // (an older step: its shapes only)
+    for (const k of Object.keys(d.hotspots ?? {})) if (!st.ids.includes(k)) delete /** @type {any} */ (d.hotspots)[k];
+    for (const p of d.props ?? []) if (p.id && p.baseline !== undefined && !st.bases.includes(p.id)) delete p.baseline;
+    for (const [k, h] of Object.entries(d.hotspots ?? {})) { const f = st.faces[k]; if (f) h.face = f; else delete h.face; }
+    Cutaway.scene.refresh();
+  }
+
   /** @param {RoomGeometry} g */
   function restore(g) {
     const d = room();
@@ -641,7 +663,7 @@ Cutaway.editor = (function () {
     // a room whose shapes another tool makes (a game's note says so): said once, at the first change
     const note = d ? roomNote(d.id) : null;
     if (d && note && !warned.has(d.id)) { warned.add(d.id); setStatus(`${d.id}: ${note}`); }
-    undoStack.push(JSON.stringify(geometry(d, { all: true })));
+    undoStack.push(snapshot(d));
     if (undoStack.length > 200) undoStack.shift();
     redoStack = [];
   }
@@ -649,8 +671,8 @@ Cutaway.editor = (function () {
   function undoRedo(back) {
     const from = back ? undoStack : redoStack, to = back ? redoStack : undoStack, s = from.pop();
     if (!s) return;
-    to.push(JSON.stringify(geometry(room(), { all: true })));
-    restore(JSON.parse(s));
+    to.push(snapshot(room()));
+    restoreStep(s);
     changed();
   }
 

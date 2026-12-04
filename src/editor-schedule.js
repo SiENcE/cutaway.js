@@ -231,10 +231,12 @@
   let lastBar = null;
   box.addEventListener("pointermove", (/** @type {PointerEvent} */ e) => {
     if (!drag) return;
-    const q = Math.round((e.clientX - drag.x0) / tw) * 15, d = drag;
-    if (d.mode === "move") { d.nf = d.from + q; d.nt = d.to + q; }
-    else if (d.mode === "from") { d.nf = Math.min(d.from + q, d.to - 15); d.nt = d.to; }
-    else { d.nf = d.from; d.nt = Math.max(d.to + q, d.from + 15); }
+    const d = drag, lo = T().config.start ?? 0, hi = lo + 1440 - 15;
+    // within the game day: a time dragged over its start reads as the next morning, and the bar ended before it began
+    let q = Math.round((e.clientX - drag.x0) / tw) * 15;
+    if (d.mode === "move") { q = Math.max(lo - d.from, Math.min(hi - d.to, q)); d.nf = d.from + q; d.nt = d.to + q; }
+    else if (d.mode === "from") { d.nf = Math.max(lo, Math.min(d.from + q, d.to - 15)); d.nt = d.to; }
+    else { d.nf = d.from; d.nt = Math.min(hi, Math.max(d.to + q, d.from + 15)); }
     d.el.style.left = `${d.left + ((d.nf - d.from) / 15) * tw}px`;
     d.el.style.width = `${Math.max(3, ((d.nt - d.nf) / 15) * tw - 2)}px`;
     E.setCursor(`${T().format(d.nf)} to ${T().format(d.nt)}`);
@@ -300,16 +302,26 @@
   function locate(src, kind, line, i, id) {
     const L = E.modules.literal;
     if (id) {
-      const m = new RegExp(`Cutaway\\.(?:time\\.)?${kind}\\s*\\(\\s*["'\`]${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`).exec(src);
-      if (m) line = L.lineOf(src, m.index);
+      // in the code only (a copy commented out isn't it), and of two with the id the one nearest the line the game names
+      const at = L.findCode(src, new RegExp(`Cutaway\\.(?:time\\.)?${kind}\\s*\\(\\s*["'\`]${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`), line);
+      if (at >= 0) line = L.lineOf(src, at);
     }
     const c = L?.call(src, line, RE[kind]);
     if (!c || c.args.length < 2) return null;
     const a = c.args[1];
     if (kind === "moment") return a.t === "obj" ? a : null;
-    return a.t === "arr" && a.items?.[i]?.t === "obj" ? a.items[i] : null;
+    if (a.t !== "arr") return null;
+    // after a list spread into it (...base) the i-th written entry isn't the game's i-th: computed
+    if ((a.items ?? []).slice(0, i + 1).some((/** @type {any} */ x) => x.t === "code" && src.startsWith("...", x.s))) return null;
+    return a.items?.[i]?.t === "obj" ? a.items[i] : null;
   }
 
+  /** Does an object written in the file have the keys of the game's entry (a spread: it may)? @param {any} o @param {Record<string, any>} entry */
+  function sameKeys(o, entry) {
+    if (E.modules.literal.spreads(o)) return true;
+    const own = (o.props ?? []).map((/** @type {any} */ p) => p.key).sort().join(), game = Object.keys(entry).filter((k) => entry[k] !== undefined).sort().join();
+    return own === game;
+  }
   /**
    * Change keys of a routine's entry or a moment: in its file (only those values) and in the game now (every
    * routine the same text defines). A value undefined takes the key out. False when it can't (no studio, the
@@ -325,10 +337,15 @@
     let src = "";
     try { src = await E.files.read(w.path); } catch (e) { E.setStatus(`schedule: ${w.path}: ${/** @type {any} */ (e).message}`); return false; }
     const before = src;
+    const entry = kind === "routine" ? T().routines.get(id)?.[i] : T().moments.get(id);
     for (const [key, v] of Object.entries(values)) {
       const o = locate(src, kind, w.line, i, id), n = o ? L.field(o, key) : null;
       if (!o || n?.t === "code") { E.setStatus(`schedule: ${what} has its ${o ? key : "values"} computed in the code (${w.path}:${w.line}): change it there`); return false; }
-      src = v === undefined ? (n ? L.removeKey(src, o, key) : src) : L.setKey(src, o, key, lit(v));
+      // what is found must be the game's entry: the same keys (its values may differ: a file read again from the disk)
+      if (src === before && entry && !sameKeys(o, entry)) { E.setStatus(`schedule: ${what} in ${w.path} has other keys than the game's: change it in the file`); return false; }
+      const next = v === undefined ? (n ? L.removeKey(src, o, key) : src) : L.setKey(src, o, key, lit(v));
+      if (next === null) { E.setStatus(`schedule: ${what} takes its ${key} from a spread in the code (${w.path}:${w.line}): change it there`); return false; }
+      src = next;
     }
     /** @type {TimeEdit["live"]} */
     const live = [];
@@ -499,6 +516,6 @@
 
   E.tab({ id: "schedule", label: "Schedule", build, view: () => open?.view ?? view, selectNone: () => view.selectNone?.(), save: () => save(),
     undo: () => step(undo, redo, false), redo: () => step(redo, undo, true), get unsaved() { return unsaved(); } });
-  E.modules.schedule = { table, days, zoom, fit, change, save, where, sharing, openScript, changeScript, get script() { return open; }, get unsaved() { return unsaved(); }, get width() { return tw; }, get day() { return shownDay ?? T().now.day; }, set day(n) { shownDay = n; E.refresh(); draw(); }, get selected() { return sel; },
+  E.modules.schedule = { table, days, zoom, fit, change, save, where, sharing, locate, openScript, changeScript, get script() { return open; }, get unsaved() { return unsaved(); }, get width() { return tw; }, get day() { return shownDay ?? T().now.day; }, set day(n) { shownDay = n; E.refresh(); draw(); }, get selected() { return sel; },
     select(/** @type {any} */ s) { sel = s; E.refresh(); draw(); } };
 })();

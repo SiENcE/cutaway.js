@@ -243,6 +243,25 @@ Cutaway.time.mark("01:00");
       await new Promise((ok) => setTimeout(ok, 100));
       return Cutaway.time.routines.get("guard")[0].to; })()`);
     t.ok("schedule: a bar dragged by its end: two quarter hours later", dragged === "22:30", String(dragged));
+    // dragged as a whole far over the day's start: it stops there (a time before 18:00 reads as the next morning: the bar ended before it began)
+    const early = await chrome.ev(`(async () => {
+      const b = [...${E}.centre.querySelectorAll("[title]")].find((e) => /^guard: 20:15/.test(e.title)), r = b.getBoundingClientRect(), box = ${E}.centre.firstElementChild ?? ${E}.centre;
+      const x0 = r.left + r.width / 2, at = (x) => ({ clientX: x, clientY: r.top + 5, button: 0, bubbles: true, pointerId: 1 });
+      b.dispatchEvent(new PointerEvent("pointerdown", at(x0)));
+      box.dispatchEvent(new PointerEvent("pointermove", at(x0 - 20 * ${M}.width)));
+      box.dispatchEvent(new PointerEvent("pointerup", at(x0 - 20 * ${M}.width)));
+      await new Promise((ok) => setTimeout(ok, 100));
+      const e = Cutaway.time.routines.get("guard")[0];
+      return [e.from, e.to, Cutaway.time.parse(e.from) < Cutaway.time.parse(e.to)]; })()`);
+    t.ok("schedule: a bar dragged over the day's start stops there and still ends after it begins", early[0] === "18:00" && early[1] === "20:15" && early[2] === true, JSON.stringify(early));
+    // the call found in the code (not a copy commented out), and an entry after a list spread into it is computed
+    const loc = await chrome.ev(`(() => {
+      const commented = '// Cutaway.routine("guard", [{ from: "01:00" }]);\\nCutaway.routine("guard", [{ from: "20:00" }]);\\n';
+      const a = ${M}.locate(commented, "routine", 1, 0, "guard");
+      const spread = 'Cutaway.routine("guard", [...BASE, { from: "20:00" }]);\\n';
+      const b = ${M}.locate(spread, "routine", 1, 1, "guard");
+      return [a ? commented.slice(a.s, a.e) : null, b]; })()`);
+    t.ok("schedule: locate takes the call in the code, and no entry after a spread", loc[0] === '{ from: "20:00" }' && loc[1] === null, JSON.stringify(loc));
     await mouseAt(`(e) => /^bell:/.test(e.title)`, true);
     t.ok("schedule: a double click on a bar opens its room", (await chrome.ev(`${E}.activeTab`)) === "room" && (await chrome.ev("Cutaway.scene.room.id")) === "yard",
       `${await chrome.ev(`${E}.activeTab`)} ${await chrome.ev("Cutaway.scene.room.id")}`);

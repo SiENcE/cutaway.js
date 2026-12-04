@@ -139,6 +139,10 @@ costume, voice, portraits), items (icon) and the sequences.
   before one that is hidden or whose `if` doesn't hold). `if` takes a condition as written (`door_open`,
   `!has:key`), a list or `{ "or": [...] }` as JSON. **Save** writes the edits layer (`edits.js`). A thing's texts are
   in Texts, its shape in Room. Lamps and effects without an `id` go by their place in the room's list.
+  A field takes only what can stand there (a prop's position is two numbers and can't be emptied; size, anchor,
+  scale and speed are empty or numbers): anything else turns the field red and changes nothing. Ctrl+Z / Ctrl+Y
+  undo and redo the fields' changes. A script undone back to the game's own leaves the edits layer (no copy is kept
+  there to outvote a later change in the game's file).
 - **ambience**: the loops' names, comma separated; a loop with settings (`{ "sfx": "rain", "gain": 1 }`)
   makes it a JSON list (`[...]`), which is shown and taken as it is.
 - **scripts**: what the thing does: a hotspot's look, use, talk, take and "with <item>" (an item used on
@@ -427,11 +431,13 @@ time now.
   the empty table lets go.
 - **Changing times** (with the studio): the picked bar's **from**, **to** and **day** (a day, several as
   `2, 3`, empty: every day) in the inspector, or **drag a bar**: whole, or by one of its ends, in quarter
-  hours. The change goes into the game at once (the actors move) and into the game's file where the routine
+  hours, within the game day (a bar dragged over its start stops there). The change goes into the game at once (the actors move) and into the game's file where the routine
   or the moment is written, only that value (comments and layout stay); **Save** (Ctrl+S) writes the file,
   Ctrl+Z / Ctrl+Y undo and redo. Routines a loop makes share one text: the inspector names them, and a change
-  moves them all. A value the file computes (a variable, `from: start`) is left to the file: the status line
-  says so and the link opens it there. A time off the quarter hours is allowed, with a word: every stop of
+  moves them all. A value the file computes (a variable, `from: start`, a key that comes from a spread `...base`,
+  an entry after a list spread into the routine) is left to the file: the status line says so and the link opens it
+  there. The call is found in the code by its id (a copy in a comment isn't it; of two with one id, the one nearest
+  the line the game names), and its keys must be the game's entry's. A time off the quarter hours is allowed, with a word: every stop of
   the clock is another state for the solver.
 - **A moment's scripts:** a picked moment shows **play** (what it plays when watched) and **unseen** (what it leaves
   when nobody watched) with their number of steps; a click opens one as blocks in the centre (as the Things tab's

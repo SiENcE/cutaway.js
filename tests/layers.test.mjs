@@ -43,6 +43,18 @@ export default async function (t) {
   C.edits.revert("rooms", "hall", ["fx", "1", "count"]);
   t.ok("edits: and reverted by it", fx()[1].count === 18 && !C.edits.changed("rooms", "hall", ["fx"]));
 
+  // revert of a whole thing: what the layer added deeper goes too (merged back, it stayed)
+  const win = () => C.room.get("hall").hotspots.window;
+  const z0 = win().z;
+  C.edits.change("rooms", "hall", { hotspots: { window: { z: 5 } } });
+  C.edits.revert("rooms", "hall");
+  t.ok("edits: revert of a whole thing takes back what the layer added deeper", win().z === z0 && !C.edits.changed("rooms", "hall"), String(win().z));
+  // a layer's hotspot the room doesn't have (the game took it out): left out and named; one the layer gives a shape is made
+  C.edits({ rooms: { hall: { hotspots: { gone: { z: 1 }, drawn: { name: "Drawn", poly: [0, 0, 20, 0, 20, 20] } } } } });
+  t.ok("edits: a hotspot the room lacks is left out and named, one with a shape is made", !("gone" in C.room.get("hall").hotspots) && !!C.room.get("hall").hotspots.drawn && C.edits.orphans().includes("hall/gone"),
+    JSON.stringify(Object.keys(C.room.get("hall").hotspots)));
+  delete C.room.get("hall").hotspots.drawn;
+
   // a sequence: its steps (and after) are scripts that replace the game's
   const intro = () => C.sequence.get("intro"), steps = JSON.stringify(intro().steps);
   C.edits.change("sequences", "intro", { steps: [{ shot: "one" }, { wait: 100 }] });

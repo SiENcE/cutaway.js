@@ -56,6 +56,38 @@ Cutaway.edits = (function () {
     return Cutaway.dialog.get(id);
   }
 
+  /**
+   * Make a target what a source says, in place (objects and lists the game holds on to stay the same objects): keys the
+   * source lacks go, nested objects are made the same the same way, the rest is copied.
+   * @param {any} target @param {any} source
+   */
+  function restore(target, source) {
+    for (const k of Object.keys(target)) if (!(k in source)) delete target[k];
+    for (const [k, v] of Object.entries(source)) {
+      const t = target[k];
+      if (isObj(t) && isObj(v)) restore(t, v);
+      else if (Array.isArray(t) && Array.isArray(v) && t.length === v.length && v.every((x, i) => isObj(x) === isObj(t[i]))) v.forEach((x, i) => { if (isObj(x)) restore(t[i], x); else t[i] = clone(x); });
+      else target[k] = clone(v);
+    }
+  }
+
+  /** @type {string[]} a layer's hotspots its room doesn't have (and that bring no shape): left out, validate names them */
+  const orphans = [];
+  /**
+   * A room's patch without the hotspots the room lacks (the game took one out): merged, each was a hotspot without a shape,
+   * kept in the lists and in the layer for good. One the patch gives a shape (`rect`, `poly`) is a new one: it stays.
+   * @param {string} id @param {any} r
+   */
+  function known(id, r) {
+    if (!isObj(r?.hotspots)) return r;
+    const have = Cutaway.room.get(id).hotspots ?? {}, hs = /** @type {Record<string, any>} */ ({});
+    for (const [h, v] of Object.entries(r.hotspots)) {
+      if (h in have || (isObj(v) && (v.rect || v.poly)) || v === null) hs[h] = v;
+      else if (!orphans.includes(`${id}/${h}`)) orphans.push(`${id}/${h}`);
+    }
+    return { ...r, hotspots: hs };
+  }
+
   /** Keep what a thing was before its first edit. @param {EditKind} kind @param {string} id */
   function remember(kind, id) {
     if (id in before[kind]) return;
@@ -68,7 +100,7 @@ Cutaway.edits = (function () {
    * @param {{rooms?: Record<string, any>, items?: Record<string, any>, actors?: Record<string, any>, dialogs?: Record<string, any>, sequences?: Record<string, any>}} p
    */
   function apply(p) {
-    for (const [id, r] of Object.entries(p.rooms ?? {})) if (Cutaway.room.has(id)) { remember("rooms", id); merge(Cutaway.room.get(id), r); }
+    for (const [id, r] of Object.entries(p.rooms ?? {})) if (Cutaway.room.has(id)) { remember("rooms", id); merge(Cutaway.room.get(id), known(id, r)); }
     for (const [id, it] of Object.entries(p.items ?? {})) { const d = Cutaway.item.get(id); if (d) { remember("items", id); merge(d, it); } }
     for (const [id, a] of Object.entries(p.actors ?? {})) {
       const act = Cutaway.actors.get(id);
@@ -146,7 +178,8 @@ Cutaway.edits = (function () {
       const was = before[kind][id];
       if (kind === "dialogs") { if (was) Cutaway.dialog(id, clone(was)); return; }
       const d = live(kind, id);
-      if (d && was) { for (const k of Object.keys(d)) if (!(k in was)) delete d[k]; merge(d, was); if (kind === "actors") sync(Cutaway.actors.get(id)); }
+      // the game's own data again, nested values too (merged, what the layer had added deeper stayed)
+      if (d && was) { restore(d, was); if (kind === "actors") sync(Cutaway.actors.get(id)); }
       return;
     }
     // the path: back to the original value in the live data, out of the layer (and empty objects with it)
@@ -162,5 +195,7 @@ Cutaway.edits = (function () {
     if (drop(mine[id], 0)) delete mine[id];
   };
   edits.merge = merge;
+  /** Hotspots a layer names that their room doesn't have, as "room/id" (left out; validate warns). */
+  edits.orphans = () => orphans.slice();
   return edits;
 })();

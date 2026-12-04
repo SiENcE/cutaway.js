@@ -397,9 +397,10 @@
 
   /** The `steps` list of a sequence's call in a file's text. @param {string} src @param {string} id */
   function stepsNode(src, id) {
-    const m = new RegExp(`Cutaway\\.sequence\\s*\\(\\s*["'\`]${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`).exec(src);
-    if (!m) return null;
-    const c = L()?.call(src, L().lineOf(src, m.index), /Cutaway\.sequence\s*\(/), o = c?.args[1], n = o?.t === "obj" ? L().field(o, "steps") : null;
+    // in the code only (not a copy commented out), and of two the one nearest the line the game names
+    const at = L()?.findCode(src, new RegExp(`Cutaway\\.sequence\\s*\\(\\s*["'\`]${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`), Cutaway.sequence.source?.(id)?.line);
+    if (at === undefined || at < 0) return null;
+    const c = L()?.call(src, L().lineOf(src, at), /Cutaway\.sequence\s*\(/), o = c?.args[1], n = o?.t === "obj" ? L().field(o, "steps") : null;
     return n?.t === "arr" ? n : null;
   }
   /**
@@ -446,7 +447,9 @@
       const d = Cutaway.sequence.get(ed.id);
       if (d) d.steps = v;
     } else {
-      Cutaway.edits.change("sequences", ed.id, { steps: v });
+      // back to the game's own steps: the layer forgets them (a full copy kept there would outvote later changes by hand)
+      if (JSON.stringify(v) === JSON.stringify(Cutaway.edits.original("sequences", ed.id, ["steps"]))) Cutaway.edits.revert("sequences", ed.id, ["steps"]);
+      else Cutaway.edits.change("sequences", ed.id, { steps: v });
       dirty = true;
       E.modules.things?.touch?.();
     }
