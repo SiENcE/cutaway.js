@@ -4,8 +4,8 @@
 // ?act=<id> begins that act at once, without its card (also `act`); with ?alone it is played alone, as a demo of
 // that act: where it would go on to the next, the game ends (the tools test one act so). Without acts it shows `room`.
 // Before that, the opening: the audio gate (`gate`, where sound needs a click first) and the intro
-// (`intro`: a sequence, the first time only, or on every start with `introAlways`); ?act=, ?nointro and
-// ?edit leave the intro out.
+// (`intro`: a sequence, the first time only, or on every start with `introAlways`; the title's "Watch intro"
+// plays it again, unless `introMenu: false`); ?act=, ?nointro and ?edit leave the intro out.
 // Each frame: the room (props, actors, light, effects), its post-effects, "frame.screen" listeners (screen
 // space, part of the picture: a computer's screen, a camera's display; the fade covers them), the screen
 // fade, "frame.ui" listeners (screen space, over the fade), the interface (subtitles, labels, cursor), the
@@ -39,6 +39,7 @@
  * @property {boolean} [dev]         developer keys and switches: F9, F10, ?edit, ?debug, ?act (default on)
  * @property {string} [intro]        a sequence played before the title screen the first time (then from its menu)
  * @property {boolean} [introAlways] play the intro on every start, not only the first time
+ * @property {boolean} [introMenu]   false: the title screen doesn't offer it again (an intro that is only a studio's logo)
  * @property {GateOptions} [gate]    in browsers, a still with a prompt until a click or key lets sound start
  */
 
@@ -140,8 +141,8 @@ Cutaway.start = async function (o = {}) {
   if (o.inventory === "shared") Cutaway.state.share(Cutaway.party.members());
   const act = (dev && params.get("act")) || o.act;
   // an act's prologue plays where the intro may (not with ?nointro or ?edit; ?act= begins without it)
-  Cutaway.acts.configure({ id: o.id, title: o.title, demo: dev && act && params.has("alone") ? { acts: [act] } : o.demo, quit: o.quit, intro: o.intro,
-    prologues: !params.has("nointro") && !(dev && params.has("edit")) });
+  Cutaway.acts.configure({ id: o.id, title: o.title, demo: dev && act && params.has("alone") ? { acts: [act] } : o.demo, quit: o.quit,
+    intro: o.intro, introMenu: o.introMenu, prologues: !params.has("nointro") && !(dev && params.has("edit")) });
   // these run in the background (the opening, the first room's enter script, the title screen)
   const begin = () => {
     if (Cutaway.acts.first() && o.title) Cutaway.acts.showTitle({ splash: !params.has("nointro") && !(dev && params.has("edit")) });

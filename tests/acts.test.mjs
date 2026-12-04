@@ -51,6 +51,12 @@ export default async function (t) {
     const good = validate(C, { languages: ["en"], title: { room: "yard", splash: { room: "hall" } } }).issues;
     t.ok("title: validate checks the splash's room (and doesn't want it walkable)", bad.some((i) => i.level === "error" && /title\.splash\.room/.test(i.where))
       && !good.some((i) => /title\.splash/.test(i.where)), JSON.stringify(bad.filter((i) => /splash/.test(i.where))));
+    // "Watch intro" on the title, unless introMenu: false (an intro that is only a studio's logo)
+    const rows = (o) => { C.acts.configure({ title: { room: "yard", tagline: "T" }, ...o }); C.acts.showTitle(); return C.menu.rows ?? []; };
+    const shown = rows({ intro: "intro" }), hidden = rows({ intro: "intro", introMenu: false });
+    t.ok("title: \"Watch intro\" offered, and not with introMenu: false", shown.includes("Watch intro") && !hidden.includes("Watch intro") && hidden.includes("New game"),
+      JSON.stringify({ shown, hidden }));
+    C.menu.close();
     C.acts.configure({ title: undefined });
   }
   {

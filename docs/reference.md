@@ -23,6 +23,7 @@ Cutaway.start({
   quit: () => window.close(),         // the title screen offers Quit (desktop shells)
   intro: "intro",                     // a sequence before the title screen, the first time (below)
   introAlways: false,                 // true: the intro on every start
+  introMenu: true,                    // false: no "Watch intro" on the title screen (an intro that is only a logo)
   gate: { room: "vcr", prompt: "@press_play" },  // where sound needs a click first: a still and a prompt
   dev: true,                          // F9, F10, ?edit, ?debug, ?act= (turn off in releases)
 });
@@ -489,8 +490,9 @@ Cutaway.sequence("intro", {
   game starts on this machine; skipped or not, it is then remembered (`Cutaway.settings.seen(id)`, kept
   beside the settings, not reset with them). `introAlways: true` plays it on every start (an intro
   short enough, or one that leads into the title: a click goes on a shot, Esc skips it). The title
-  screen gets "Watch intro" (`@cutaway.title.intro`) to see it again. `?act=`, `?nointro` and `?edit`
-  leave it out.
+  screen gets "Watch intro" (`@cutaway.title.intro`) to see it again; `introMenu: false` leaves that out
+  (an intro that is only a studio's logo before the title, with the story's film as the first act's
+  `prologue`, which the title offers as "Watch the prologue"). `?act=`, `?nointro` and `?edit` leave it out.
 - `gate: { room, view, prompt, introOnly }` (start option): browsers let sound start only after a click or a key.
   Before the intro and the title, if sound can't start yet, the gate shows `room` as a still (at `view`,
   its top left) with `prompt` blinking at the bottom (default `@cutaway.gate.prompt`, "Click to start");

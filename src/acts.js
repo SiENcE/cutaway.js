@@ -16,7 +16,7 @@
 // The title screen (Cutaway.start({ title: { room, view, logo, name, tagline, footer } })): a room
 // behind it (only shown: no enter script, no autosave), the logo (a sprite, or the game's name drawn
 // large as a placeholder), and new game, continue (the newest save), acts, load, "watch intro" (when
-// the game has one: Cutaway.start({ intro })), settings, fullscreen, and quit when the shell can
+// the game has one: Cutaway.start({ intro }), unless introMenu: false), settings, fullscreen, and quit when the shell can
 // (Cutaway.start({ quit })).
 // A prologue: an act's `prologue` is a sequence (a film that tells the story so far) played when the act
 // is begun as a new game from the title screen, before its card; Esc skips it. The title menu plays the
@@ -376,10 +376,12 @@ Cutaway.acts = (function () {
     first,
     /**
      * Set up from the start options. Call after the party is set (a new game starts with it).
-     * @param {{id?: string, title?: TitleOptions, demo?: DemoOptions, quit?: () => void, intro?: string, prologues?: boolean}} o
+     * `introMenu: false`: the intro isn't offered again on the title screen (only a studio's logo).
+     * @param {{id?: string, title?: TitleOptions, demo?: DemoOptions, quit?: () => void, intro?: string, introMenu?: boolean, prologues?: boolean}} o
      */
     configure(o) {
-      gameId = o.id ?? gameId; title = o.title ?? null; demo = o.demo ?? null; quit = o.quit ?? null; intro = o.intro ?? null;
+      gameId = o.id ?? gameId; title = o.title ?? null; demo = o.demo ?? null; quit = o.quit ?? null;
+      intro = o.introMenu === false ? null : o.intro ?? null;
       prologues = !!o.prologues;
       party0 = Cutaway.party.snapshot();
     },
