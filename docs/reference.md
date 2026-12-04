@@ -331,15 +331,15 @@ clock asking which moments have happened) is no move's condition.
 
 | condition | true when |
 |---|---|
-| `"flag"`, `"!flag"`, `"count=3"` | a flag is set (not set, has that value) |
-| `"chits>=80"`, `"day<3"`, `"tries>2"`, `"n<=0"`, `"mood!=sad"` | a flag compared with a number (an unset flag is 0; `!=` compares as text, like `=`) |
+| `"flag"`, `"!flag"`, `"count=3"`, `"mood!=sad"` | a flag is set (not set, has that value, hasn't it); `=` and `!=` compare as text (`"station=ninth:live"` too), and spaces round the operator are allowed |
+| `"chits>=80"`, `"day<3"`, `"tries>2"`, `"n<=0"` | a flag compared with a number (an unset flag is 0); `time` and `day` compare as numbers with `=` and `!=` too, and so does a clock time against a flag that holds a number |
 | `"time>=22:00"`, `"moment:ring"`, `"seen:ring"` | game time ("Game time, routines and moments") |
 | `"setting:violence=bars"` | a player's setting (a game's own, `Cutaway.settings.define`, or the engine's) |
 | `"has:key"` | the played actor's bag holds it |
 | `"visited:yard"` | the room was entered |
 | `"is:bolt"` | bolt is the one played |
 | `"at:bolt=yard"` | bolt is in that room |
-| `"state:box=open"`, `"hidden:box"` | an object's state, or hidden |
+| `"state:box=open"`, `"hidden:box"` | an object's state, or hidden (by a script, or by its room's data `hidden: true` until a script shows it) |
 | `["a", "b"]`, `{ and: [...] }`, `{ or: [...] }`, `{ not: c }` | combinations |
 
 ## Game time, routines and moments
@@ -366,7 +366,7 @@ Cutaway.moment("ring", { room: "cam04", day: 1, from: "22:30", to: "22:45",   //
   one day (`day` a number) whose window lies before it has passed, `moment:id` holds and `seen:id` doesn't, and neither
   its `play` nor its `unseen` runs, so a later act (`{ time: "18:00", day: 5 }`) doesn't play what an earlier one left.
   Going on to the next day (`day: "+1"`) is no start: what passes on the way happens unseen as always.
-- Conditions: `"time>=22:00"`, `"time<23:30"`, `"time=22:00"`, `"day=2"`, `"day>1"`; `"moment:ring"`
+- Conditions: `"time>=22:00"`, `"time<23:30"`, `"time=22:00"`, `"time!=22:00"`, `"day=2"`, `"day!=1"`, `"day>1"`; `"moment:ring"`
   (it happened, watched or not), `"seen:ring"` (it was watched).
 - **Routines:** when the time changes, every actor with a routine is put where its first entry that
   holds says (`day`: a number or a list, default every day; `from` up to `to`; `if`). An entry's `path`
@@ -377,7 +377,8 @@ Cutaway.moment("ring", { room: "cam04", day: 1, from: "22:30", to: "22:45",   //
   from its point nearest to where the actor stands (walked once and done, he stays at its end).
 - **Moments** happen once. Once the time is in the window, a moment plays its `play` script as soon as
   its room is the one shown (it waits for a watcher, within its window); if the window passes and nobody
-  watched, it happens unseen and runs `unseen` (what it leaves behind). `next` stops at every
+  watched, it happens unseen and runs `unseen` (what it leaves behind); a moment on a list of days whose last day has
+  gone by (slept past) has passed too. `next` stops at every
   routine's and moment's start and end, and at `Cutaway.time.mark("23:00")`.
 - **Saving while a moment plays:** a script can't be saved half-way (see Saves). A moment that plays as a script of
   its own (its room is entered when its time has come) holds the game as it was just before it

@@ -115,17 +115,23 @@ Cutaway.acts = (function () {
   function available(id) { return !!Cutaway.act.get(id) && (!demo?.acts || demo.acts.includes(id)); }
   function first() { return Cutaway.act.ids().find(available) ?? null; }
 
-  /** Acts begun once, in any game. */
-  function unlocked() {
+  /** Every act begun once on this machine, as stored: also those this build lacks (a demo's storage keeps the full game's). */
+  function begun() {
     /** @type {string[]} */
     let seen = [];
     try { seen = JSON.parse(localStorage.getItem(`cutaway.${gameId}.acts`) ?? "[]"); } catch { /* none yet */ }
+    return Array.isArray(seen) ? seen : [];
+  }
+  /** Acts begun once, in any game, that this build has. */
+  function unlocked() {
+    const seen = begun();
     return Cutaway.act.ids().filter((id) => seen.includes(id) && available(id));
   }
   /** @param {string} id */
   function unlock(id) {
-    if (unlocked().includes(id)) return;
-    try { localStorage.setItem(`cutaway.${gameId}.acts`, JSON.stringify([...unlocked(), id])); } catch { /* private mode */ }
+    const seen = begun();
+    if (seen.includes(id)) return;
+    try { localStorage.setItem(`cutaway.${gameId}.acts`, JSON.stringify([...seen, id])); } catch { /* private mode */ }
   }
 
   /** Back to the start: an empty state, actors where their data puts them, the party as it began. */

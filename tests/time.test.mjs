@@ -37,6 +37,7 @@ export default async function (t) {
   t.ok("format: back to a clock time", T.format(1500) === "01:00" && T.format(1080) === "18:00");
   t.ok("an act's start sets day and time", T.now.day === 1 && T.now.text === "18:00");
   t.ok("conditions: time and day", S.test("time>=18:00") && S.test("time<19:00") && S.test("day=1") && !S.test("day>1") && S.test("time=18:00"));
+  t.ok("conditions: != on time and day is = turned round", !S.test("time!=18:00") && S.test("time!=19:00") && !S.test("day!=1") && S.test("day!=2"));
   await run([{ time: "+15" }]);
   t.ok("+15: on by a quarter", T.now.text === "18:15");
   await run([{ time: "18:00" }]);
@@ -88,6 +89,17 @@ export default async function (t) {
   t.ok("a start inside a window: that moment is still to come", !g5.C.state.test("moment:later"));
   await g5.C.script.run([{ time: "18:00", day: "+1" }]);
   t.ok("going on to the next day is no start: what passes on the way happens unseen", g5.C.state.flag("~moment.later") === "unseen" && g5.C.state.flag("later_unseen") === true);
+
+  // ---- a moment on a list of days: once its last day has gone by, it has happened unseen
+  const g6 = loadGame("demo/index.html");
+  withCamera(g6.C);
+  await boot(g6, { instant: true });
+  g6.C.moment("rounds", { room: "cam", day: [1, 2], from: "23:00", to: "23:30", unseen: [{ set: "rounds_unseen" }] });
+  await g6.C.script.run([{ time: "18:00", day: "+1" }]);
+  const waiting = !g6.C.state.test("moment:rounds");
+  await g6.C.script.run([{ time: "18:00", day: "+1" }]);
+  t.ok("a moment on days 1 and 2, slept past both: unseen on day 3", waiting && g6.C.state.flag("~moment.rounds") === "unseen" && g6.C.state.flag("rounds_unseen") === true,
+    JSON.stringify({ waiting, m: g6.C.state.flag("~moment.rounds") }));
 
   // ---- a save written while a moment plays: the game just before it, and the moment plays again once loaded
   const g3 = loadGame("demo/index.html");

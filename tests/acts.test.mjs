@@ -101,6 +101,24 @@ export default async function (t) {
     await w.C.save.apply(w.C.save.capture(), { foreign: true });
     await ride(w.C);
     t.ok("acts: an act a foreign game begins isn't unlocked", w.C.acts.current === "act2" && !w.C.acts.unlocked().includes("act2"), w.C.acts.unlocked().join());
+    // a build that lacks an act (a demo beside the full game, one storage) keeps it among the acts begun
+    const dg = loadGame("demo/index.html");
+    second(dg.C);
+    Object.assign(dg.options, { demo: { acts: ["act1"] } });
+    const store = `cutaway.${dg.options.id ?? "game"}.acts`;
+    dg.ctx.localStorage.setItem(store, JSON.stringify(["act2"]));
+    await boot(dg, { instant: true });
+    await dg.C.acts.begin("act1", { fresh: true });
+    const kept = JSON.parse(dg.ctx.localStorage.getItem(store) ?? "[]");
+    t.ok("acts: a build without an act keeps it among those begun", kept.includes("act2") && kept.includes("act1") && !dg.C.acts.unlocked().includes("act2"), JSON.stringify(kept));
+    // a word wider than the line is broken between its characters, not left to run out of the box
+    const font = dg.C.ui.font(), long = "Ein Donaudampfschifffahrtsgesellschaftskapitän kam.", lines = font.wrap(long, 60);
+    t.ok("font: a word wider than the line is broken", lines.length > 2 && lines.every((/** @type {string} */ l) => font.measure(l) <= 60) && lines.join("").replace(/ /g, "") === long.replace(/ /g, ""), JSON.stringify(lines));
+    // "hidden:" counts a hotspot the room's data hides, until a script shows it
+    dg.C.room.get("hall").hotspots.secret = { name: "secret", rect: [0, 0, 20, 20], hidden: true };
+    const hid = dg.C.state.test("hidden:hall/secret");
+    dg.C.state.setHidden("hall/secret", false);
+    t.ok("hidden: the data's hidden: true counts until a script shows it", hid && !dg.C.state.test("hidden:hall/secret") && !dg.C.state.test("hidden:hall/nothing") && !dg.C.state.test("hidden:nowhere/x"));
     const b = await demo(second, { demo: { acts: ["act1"], link: "https://example.org" } });
     await ride(b.C);
     t.ok("acts: a demo ends before an act it doesn't have", b.run.ended && b.C.acts.current === "act1");

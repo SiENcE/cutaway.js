@@ -159,7 +159,9 @@ Cutaway.time = (function () {
     for (const [id, m] of moments) {
       if (Cutaway.state.peek(`~moment.${id}`)) continue;
       const d = day(), t = minutes();
-      const past = typeof m.day === "number" ? d > m.day || (d === m.day && t >= parse(m.to)) : onDay(m.day, d) && t >= parse(m.to);
+      // its window gone: on its day after it, or any day after its day (of a list: after the last)
+      const last = typeof m.day === "number" ? m.day : Array.isArray(m.day) && m.day.length ? Math.max(...m.day) : null;
+      const past = (last !== null && d > last) || (onDay(m.day, d) && t >= parse(m.to));
       if (!Cutaway.state.test(m.if) && !past) continue;
       if (past) await happen(id, "unseen", m.unseen);
       else if (onDay(m.day, d) && t >= parse(m.from) && here === m.room) await happen(id, "seen", m.play);

@@ -18,6 +18,10 @@ export default async function (t) {
   t.ok("numbers compared", S.test("count>=3") && S.test("count>2") && S.test("count<=3") && S.test("count<4") && !S.test("count>3") && !S.test("count<3"));
   t.ok("numbers: an unset flag is 0, spaces allowed", S.test("chits<1") && S.test("chits >= 0") && !S.test("chits>0") && S.test("!chits>0"));
   t.ok("!= compares as text, like =", S.test("count!=4") && !S.test("count!=3") && S.test("mood!=sad"));
+  S.set("station", "ninth:live"); S.set("alarm", "07:30");
+  let threwOnColon = false, colon = false; try { colon = S.test("station=ninth:live") && !S.test("station=easy:fm") && S.test("station!=easy:fm"); } catch { threwOnColon = true; }
+  t.ok("= with spaces round it, a value with a colon, a clock time held as text", S.test("count = 3") && !S.test("count = 4") && S.test("count != 4")
+    && !threwOnColon && colon && S.test("alarm=07:30") && !S.test("alarm!=07:30"), JSON.stringify({ threwOnColon, colon }));
   t.ok("has", S.test("has:key") && !S.test("has:map"));
   t.ok("and (array)", S.test(["lamp", "has:key"]) && !S.test(["lamp", "has:map"]));
   t.ok("or / not", S.test({ or: ["nope", "lamp"] }) && S.test({ not: "nope" }));

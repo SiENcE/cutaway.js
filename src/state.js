@@ -4,6 +4,8 @@
 // Conditions (strings, or arrays of them meaning "all of"):
 //   "flag"  "!flag"  "flag=3"  "n>=80"  "n<3"  "n>0"  "n<=2"  "n!=a"  "time>=22:00"  "has:item"  "visited:room"  "state:obj=value"  "is:actor"
 //   "at:actor=room"  "hidden:obj"  "moment:id"  "seen:id"  "setting:key=value"     and objects { and: [...] }, { or: [...] }, { not: cond }
+// "=" and "!=" compare as text, except "time" and "day" (numbers, a clock time as minutes) and a clock time against a flag that holds a
+// number; "!=" is always "=" turned round. "hidden:obj" counts the room data's `hidden: true` until a script shows it.
 // Object ids are "room/id"; a bare id means the current room.
 // Inventories are per actor, or one shared bag for a group (Cutaway.state.share(["a", "b"]): the
 // party's backpack); "has:item" then asks the bag of whoever is playing. A member of the group can carry
@@ -59,34 +61,31 @@ Cutaway.state = (function () {
     }
     const str = c.trim();
     if (str.startsWith("!")) return !test(str.slice(1));
+    // a flag compared with a value (names never hold a colon, so "state:door=open" isn't one); "!=" is "=" turned round
     const cmp = compare(str);
     if (cmp) {
-      // a flag against a number (names never hold a colon, so "state:door=open" isn't one)
-      const v = number(cmp.value);
-      // the game time's own flags read as the time module has them (day 1 and the day's start before they are set)
-      const n = cmp.name === "time" && Cutaway.time ? Cutaway.time.now.minutes : cmp.name === "day" && Cutaway.time ? Cutaway.time.now.day : Number(s.flags[cmp.name]) || 0;
       if (watcher) seen("flag", cmp.name, s.flags[cmp.name]);
+      if (cmp.op === "=" || cmp.op === "!=") return equals(cmp.name, cmp.value) === (cmp.op === "=");
+      const n = numeric(cmp.name), v = number(cmp.value);
       switch (cmp.op) {
-        case "=": return n === v;
         case ">=": return n >= v;
         case "<=": return n <= v;
         case ">": return n > v;
         case "<": return n < v;
-        case "!=": return String(s.flags[cmp.name] ?? "") !== cmp.value;
       }
     }
     const colon = str.indexOf(":");
     if (colon < 0) {
       const eq = str.indexOf("=");
       if (eq < 0) return isSet(str);
-      return String(flag(str.slice(0, eq)) ?? "") === str.slice(eq + 1);
+      return String(flag(str.slice(0, eq).trim()) ?? "") === str.slice(eq + 1).trim();
     }
     const kind = str.slice(0, colon), arg = str.slice(colon + 1);
     switch (kind) {
       case "has": return has(arg);
       case "visited": return !!seen("visited", arg, !!s.visited[arg]);
       case "is": return activeId() === arg;
-      case "hidden": return isHidden(arg);
+      case "hidden": return isHidden(arg, dataHidden(arg));
       case "state": { const [id, v] = arg.split("="); return objState(id) === v; }
       case "at": { const [who, room] = arg.split("="); return seen("at", who, Cutaway.actors.get(who)?.room) === room; }
       case "setting": { const [k, v] = arg.split("="); return String(Cutaway.settings?.get(k) ?? "") === v; }
@@ -97,22 +96,40 @@ Cutaway.state = (function () {
   }
 
   /**
-   * A flag compared with a number: "chits>=80", "day<3", "tries>2", "n<=0"; "x!=a" compares as text,
-   * like "=". Plain "flag=3" isn't matched here (it keeps comparing as text). Spaces round the operator
-   * are allowed.
+   * A flag compared with a value: "chits>=80", "day<3", "tries>2", "n<=0", "x=a", "x!=a". Spaces round the
+   * operator are allowed ("count = 3").
    * @param {string} str @returns {{name: string, op: string, value: string} | null}
    */
   function compare(str) {
     const m = /^([^<>!=\s:]+)\s*(>=|<=|!=|>|<|=)\s*(.*)$/.exec(str);
-    if (!m) return null;
-    const value = m[3].trim();
-    // a plain "=" is a number comparison only against a clock time ("time=22:00") or for "day"; else it stays text
-    if (m[2] === "=" && !/^\d{1,2}:\d{2}$/.test(value) && m[1] !== "day" && m[1] !== "time") return null;
-    return { name: m[1], op: m[2], value };
+    return m ? { name: m[1], op: m[2], value: m[3].trim() } : null;
   }
+  const CLOCK = /^\d{1,2}:\d{2}$/;
   /** A comparison's value as a number: a clock time ("22:00") as minutes on the game day. @param {string} v */
   function number(v) {
-    return /^\d{1,2}:\d{2}$/.test(v) ? (Cutaway.time ? Cutaway.time.parse(v) : Number(v.slice(0, v.indexOf(":"))) * 60 + Number(v.slice(v.indexOf(":") + 1))) : Number(v);
+    return CLOCK.test(v) ? (Cutaway.time ? Cutaway.time.parse(v) : Number(v.slice(0, v.indexOf(":"))) * 60 + Number(v.slice(v.indexOf(":") + 1))) : Number(v);
+  }
+  /** A flag as a number: the game time's own flags as the time module has them (day 1 and the day's start before they are set). @param {string} name */
+  function numeric(name) {
+    return name === "time" && Cutaway.time ? Cutaway.time.now.minutes : name === "day" && Cutaway.time ? Cutaway.time.now.day : Number(s.flags[name]) || 0;
+  }
+  /**
+   * "name=value": "time" and "day" as numbers (a clock time as minutes); a clock time against a flag that holds a number, as numbers;
+   * everything else as text ("station=ninth:live", a flag "07:30" against "07:30").
+   * @param {string} name @param {string} value
+   */
+  function equals(name, value) {
+    if (name === "time" || name === "day") return numeric(name) === number(value);
+    const held = s.flags[name], num = typeof held === "number" ? held : typeof held === "string" && /^-?\d+(\.\d+)?$/.test(held) ? Number(held) : NaN;
+    if (CLOCK.test(value) && !Number.isNaN(num)) return num === number(value);
+    return String(held ?? "") === value;
+  }
+  /** Is a prop or hotspot hidden in its room's data (`hidden: true`), before any script shows it? @param {string} id */
+  function dataHidden(id) {
+    const k = key(id), at = k.indexOf("/"), own = k.slice(at + 1);
+    /** @type {any} */ let room = null;
+    try { room = Cutaway.room.get(k.slice(0, at)); } catch { return false; }   // (no such room: nothing hides it)
+    return !!(room.props?.find((/** @type {any} */ p) => p.id === own)?.hidden ?? room.hotspots?.[own]?.hidden);
   }
 
   /** @param {string} id */

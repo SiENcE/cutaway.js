@@ -75,7 +75,8 @@ Cutaway.font = (function () {
     }
 
     /**
-     * Break text into lines no wider than maxWidth, at spaces (and at "\n").
+     * Break text into lines no wider than maxWidth, at spaces (and at "\n"); a word wider than a line
+     * is broken between its characters.
      * @param {string} text
      * @param {number} maxWidth
      * @returns {string[]}
@@ -87,8 +88,17 @@ Cutaway.font = (function () {
         let line = "";
         for (const word of para.split(" ")) {
           const next = line ? line + " " + word : word;
-          if (line && this.measure(next) > maxWidth) { out.push(line); line = word; }
-          else line = next;
+          if (this.measure(next) <= maxWidth) { line = next; continue; }
+          if (line) out.push(line);
+          let rest = word;
+          while (rest.length > 1 && this.measure(rest) > maxWidth) {
+            const chars = [...rest];
+            let n = 1;
+            while (n < chars.length - 1 && this.measure(chars.slice(0, n + 1).join("")) <= maxWidth) n++;
+            out.push(chars.slice(0, n).join(""));
+            rest = chars.slice(n).join("");
+          }
+          line = rest;
         }
         out.push(line);
       }
