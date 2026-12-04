@@ -54,6 +54,14 @@ export default async function (t) {
     const stepped = await chrome.ev(`${key("ArrowDown")} ${key("ArrowDown")} ${key("ArrowRight")} const a = Cutaway.settings.values.advance; ${key("ArrowRight")} ${key("ArrowLeft")} ${key("ArrowLeft")}
       [a, Cutaway.settings.values.advance, Cutaway.menu.rows[1]]`);
     t.ok("menu: left and right step an option row both ways", stepped[0] === "auto" && stepped[1] === "click" && stepped[2] === "Next line: on click", JSON.stringify(stepped));
+    // the arrow keys' row stays while the pointer rests on another (hover is asked every frame); moved, the pointer picks again
+    const p0 = await chrome.ev("Cutaway.menu.rowPoint(0)");
+    await chrome.mouse("move", p0.x, p0.y);
+    const frames = "for (let i = 0; i < 5; i++) Cutaway.clock.advance(20);";
+    const rest = await chrome.ev(`(() => { ${frames} const first = Cutaway.menu.hovered; ${key("ArrowDown")} ${key("ArrowDown")} ${frames} return [first, Cutaway.menu.hovered]; })()`);
+    await chrome.mouse("move", p0.x + 3, p0.y);
+    const moved = await chrome.ev(`${frames} Cutaway.menu.hovered`);
+    t.ok("menu: a pointer at rest leaves the arrow keys' row, moved it picks again", rest[0] === 0 && rest[1] === 2 && moved === 0, JSON.stringify({ rest, moved }));
     t.ok("menu: Esc goes back a page, then closes", await chrome.ev(`${key("Escape")} const r = Cutaway.menu.rows.length === 6; ${key("Escape")} ${key("Escape")} r && !Cutaway.menu.isOpen`));
 
     // motion off: lamps burn steady; swapped buttons: in the room, the right button walks

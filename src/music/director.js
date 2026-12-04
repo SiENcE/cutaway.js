@@ -32,6 +32,14 @@ Cutaway.music = (function () {
   /** @type {MusicState} */
   let wanted = { intensity: 0.5 };
   let timer = 0, ducked = false;
+  /** @type {WeakMap<BaseAudioContext, GainNode>} between the fader and the music bus: the ducking (the bus's own gain is the player's volume) */
+  const duckers = new WeakMap();
+  /** The ducking gain of a context. @param {BaseAudioContext} c @param {{music: GainNode}} b */
+  function duckNode(c, b) {
+    let d = duckers.get(c);
+    if (!d) { d = c.createGain(); d.gain.value = 1; d.connect(b.music); duckers.set(c, d); }
+    return d;
+  }
   /** @type {((e: any) => void) | null} */
   let log = null;
 
@@ -40,7 +48,7 @@ Cutaway.music = (function () {
     let g = layers.get(name);
     const c = Cutaway.audio.ctx, b = Cutaway.audio.buses;
     if (!c || !b) throw new Error("Cutaway.music: no audio");
-    if (!fader) { fader = c.createGain(); fader.connect(b.music); }
+    if (!fader) { fader = c.createGain(); fader.connect(duckNode(c, b)); }
     if (!g) { g = c.createGain(); g.gain.value = name === "base" ? 1 : 0; g.connect(fader); layers.set(name, g); }
     return g;
   }
@@ -66,8 +74,10 @@ Cutaway.music = (function () {
       layerGain(name, gain, time, ramp) {
         log?.({ kind: "layer", layer: name, gain, time, ramp });
         const p = layerNode(name).gain;
-        p.cancelScheduledValues(time);
-        p.setValueAtTime(p.value, time);
+        // from the value its ramps give at that time: a second change in the same bar went on from the value now
+        // (often 0 before the first ramp began), and the track dropped out for a moment
+        if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(time);
+        else { p.cancelScheduledValues(time); p.setValueAtTime(p.value, time); }   // (a browser without it, Firefox)
         p.linearRampToValueAtTime(gain, time + Math.max(0.01, ramp));
       },
       section(e) { log?.({ kind: "section", ...e }); Cutaway.events.emit("music.section", e); },
@@ -153,9 +163,10 @@ Cutaway.music = (function () {
     const c = Cutaway.audio.ctx, b = Cutaway.audio.buses;
     if (!c || !b || on === ducked) return;
     ducked = on;
-    const p = b.music.gain, v = Cutaway.audio.volume.music * (on ? 0.6 : 1);
+    // a gain of its own: the music's volume (the bus) may change while it is down, and stays the player's
+    const p = duckNode(c, b).gain;
     p.cancelScheduledValues(c.currentTime);
-    p.setTargetAtTime(v, c.currentTime, on ? 0.05 : 0.3);
+    p.setTargetAtTime(on ? 0.6 : 1, c.currentTime, on ? 0.05 : 0.3);
   }
 
   /**
@@ -189,9 +200,9 @@ Cutaway.music = (function () {
           const ms = Math.max(1400, text.length * 55), b = Cutaway.audio.buses;
           Cutaway.voice?.blips({ actor, text, source: text, id: text, ms, profile: a?.def.voice ?? {}, at: s.at });
           if (b) {                                      // duck the music under the line
-            const v = Cutaway.audio.volume.music;
-            b.music.gain.setTargetAtTime(v * 0.6, s.at, 0.05);
-            b.music.gain.setTargetAtTime(v, s.at + ms / 1000, 0.3);
+            const d = duckNode(c, b).gain;
+            d.setTargetAtTime(0.6, s.at, 0.05);
+            d.setTargetAtTime(1, s.at + ms / 1000, 0.3);
           }
         }
       }

@@ -103,4 +103,31 @@ export default function (t) {
   C.score.theme("bad", { tempo: 0, tracks: { x: { inst: "nope", layer: "missing" } }, sections: { a: { bars: 0, next: "zz", tracks: { y: "Q9" } } }, transitions: { nowhere: "seg" } });
   const probs = C.score.check("bad");
   t.ok("broken score: every problem reported", probs.length >= 6, probs.join("; "));
+
+  // the director on a fake audio context that records what is set: the ducking has a gain of its own (the music bus's gain
+  // is the player's volume, which may change during a line), and a layer's ramp goes on from the value its ramps give then
+  {
+    const ctx = vm.createContext({ console, Math, JSON, Promise, setTimeout, window: { setInterval: () => 0 } });
+    for (const f of ["core.js", "music/synth.js", "music/sequencer.js", "music/score.js", "music/director.js"]) vm.runInContext(readFileSync("src/" + f, "utf8"), ctx, { filename: f });
+    const D = vm.runInContext("Cutaway", ctx);
+    const log = [];
+    const param = (name) => ({ name, value: 1, setValueAtTime(v, t) { log.push([name, "set", v, t]); }, linearRampToValueAtTime(v, t) { log.push([name, "ramp", v, t]); },
+      setTargetAtTime(v, t) { log.push([name, "target", v, t]); }, cancelScheduledValues(t) { log.push([name, "cancel", t]); }, cancelAndHoldAtTime(t) { log.push([name, "hold", t]); } });
+    let n = 0;
+    const gain = (name) => { const g = { name, outs: [], gain: param(name), connect(o) { g.outs.push(o); return o; }, disconnect() {} }; return g; };
+    const bus = gain("bus"), audio = { currentTime: 0, createGain: () => gain("g" + n++) };
+    /** @type {any} */ let cb = null;
+    D.sequencer.Player = function (o) { cb = o; return { pos: null, start() {}, request() {}, setIntensity() {}, pump() {}, layerGains: new Map() }; };
+    D.audio = { ctx: audio, buses: { music: bus }, volume: { music: 0.7 }, ready: (fn) => fn(), placeNow: { gain: 1 } };
+    D.events = { on() {} };
+    D.music.init();
+    D.music.duck(true);
+    const onBus = log.filter((e) => e[0] === "bus"), down = log.find((e) => e[1] === "target" && e[2] === 0.6);
+    t.ok("ducking: a gain of its own into the music bus, the bus's gain left to the volume", !!down && onBus.length === 0, JSON.stringify(log));
+    log.length = 0;
+    cb.layerGain("drums", 1, 2, 0.5);
+    cb.layerGain("drums", 0.4, 2, 0.5);
+    const drums = log.filter((e) => e[0] !== "bus");
+    t.ok("intensity: a second change in a bar holds what the first ramp gives then", drums.filter((e) => e[1] === "hold" && e[2] === 2).length === 2 && !drums.some((e) => e[1] === "set"), JSON.stringify(drums));
+  }
 }

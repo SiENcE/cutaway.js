@@ -81,6 +81,9 @@ Cutaway.display = (function () {
     const l = Math.round(reserved.left * dpr), t = Math.round(reserved.top * dpr);
     const aw = Math.max(1, dw - l - Math.round(reserved.right * dpr)), ah = Math.max(1, dh - t - Math.round(reserved.bottom * dpr));
     screen.width = dw; screen.height = dh;
+    // its CSS size exactly its device pixels over the ratio: with a fractional ratio (125 %) and a window of an odd size,
+    // 100vw is a fraction of a device pixel off, and the browser scaled the whole picture again (blurred, uneven pixels)
+    screen.style.width = `${dw / dpr}px`; screen.style.height = `${dh / dpr}px`;
     const most = Math.min(maxScale, aw / width, ah / height);
     scale = zoom || fixedScale || (fit === "fill" && !reserved.left && !reserved.right ? Math.max(1, most) : Math.max(1, Math.floor(most)));
     area = { l, t, w: aw, h: ah };

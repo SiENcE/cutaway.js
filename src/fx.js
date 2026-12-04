@@ -237,7 +237,10 @@ Cutaway.fx = (function () {
    * @param {string} [color]
    */
   function fade(to, ms = 400, color) {
-    fadeState = { from: level(), to, start: Cutaway.clock.time, ms, color: color ?? fadeState.color };
+    // without a colour of its own a fade keeps the one that covers the screen, and from a clear screen it is black again:
+    // a white flash once doesn't make every later room change white
+    const now = level();
+    fadeState = { from: now, to, start: Cutaway.clock.time, ms, color: color ?? (now <= 0 ? "#000" : fadeState.color) };
     if (!active || ms <= 0) { fadeState.ms = 0; fadeState.from = to; return Promise.resolve(); }
     return Cutaway.clock.wait(ms);
   }
@@ -265,6 +268,7 @@ Cutaway.fx = (function () {
     g.fillStyle = "#000";
     g.fillRect(0, 0, W, H);
     Cutaway.scene.render(g);
+    Cutaway.post?.render(g);                               // the old picture as it was seen: with its room's post-effects
     dissolving = { old, temp, start: Cutaway.clock.time, ms };
     const done = Cutaway.clock.wait(ms);
     Cutaway.script.goOn({ wait: false }, done);             // the step that began it still runs it (the editor's timeline)
@@ -393,6 +397,8 @@ Cutaway.fx = (function () {
     render, renderFade, fade, level, kinds, rand, dissolve, dissolveKeeps, tape, tapeLevel,
     /** Is a dissolve showing? */
     get dissolving() { return !!dissolving; },
+    /** The colour the screen fades to (for tools and tests). */
+    get fadeColor() { return fadeState.color; },
     /** End a dissolve at once (a skipped cutscene). */
     stopDissolve() { dissolving = null; },
     /** A clean picture again at once (a sequence's end). */

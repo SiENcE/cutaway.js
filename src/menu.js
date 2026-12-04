@@ -33,6 +33,8 @@ Cutaway.menu = (function () {
   /** @type {Entry[] | null} */
   let entries = null;
   let title = "", hoverIx = -1;
+  /** where the pointer was when it last picked a row: a pointer at rest picks nothing, so the arrow keys' row stays */
+  let pointerAt = "";
   /** @type {(() => void) | null} what Esc and right click go back to (null = close) */
   let backTo = null;
   /** @type {PageLook} */
@@ -391,11 +393,14 @@ Cutaway.menu = (function () {
       return true;
     },
     hover(x, y) {
-      if (card) { const i = cardButtonAt(x, y); if (i >= 0) card.hover = i; return null; }
+      // the row (or button) under the pointer counts only once it has moved: hover is asked every frame
+      const at = `${x},${y}`, moved = at !== pointerAt;
+      pointerAt = at;
+      if (card) { const i = cardButtonAt(x, y); if (i >= 0 && moved) card.hover = i; return null; }
       if (!entries) return undefined;
       if (arriving()) return null;
       const i = indexAt(x, y);
-      if (i >= 0) hoverIx = i;
+      if (i >= 0 && moved) hoverIx = i;
       return null;
     },
     render(ctx) {
@@ -443,6 +448,8 @@ Cutaway.menu = (function () {
     get cardButtons() { return card ? card.buttons.slice() : null; },
     /** Screen point of a card's button (for tools and tests). @param {number} i */
     cardButtonPoint(i) { const L = cardLayout(); return L && card && i < card.buttons.length ? { x: Cutaway.display.width / 2, y: L.buttons + i * BUTTON_ROW + 3 } : null; },
+    /** The row lit (the pointer's or the arrow keys'), -1 for none (for tools and tests). */
+    get hovered() { return hoverIx; },
     /** The rows on screen (for tools and tests). */
     get rows() {
       return entries ? entries.map((e) => e.label + (e.text ? ": " + e.text() : e.value ? ": " + Math.round(e.value() * 100) + "%"

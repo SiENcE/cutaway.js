@@ -256,7 +256,7 @@ it changes the state; a `{ dialog }` counts as more), a square when it is the la
 | `{ card: "Night", title: "Act 2" }`, `{ end: "The end." }` | full-screen cards; `end` ends the game |
 | `{ act: "next" }`, `{ act: "act2" }` | go on to an act (a demo ends there) |
 | `{ music: { theme, section, intensity } }`, `{ music: { stop: true, fade: 1 } }`, `{ stinger: "found" }` | music |
-| `{ sfx: "door", at: [x, y], gain }`, `{ fade: "out", ms, color, wait: false }`, `{ shake: 300 }` | sound and screen (a white `fade` of 100 ms is a flash; `fade` takes a level 0..1 too; `wait: false` goes on while it fades) |
+| `{ sfx: "door", at: [x, y], gain }`, `{ fade: "out", ms, color, wait: false }`, `{ shake: 300 }` | sound and screen (a white `fade` of 100 ms is a flash; `fade` takes a level 0..1 too; `wait: false` goes on while it fades; a fade without a `color` keeps the one that covers the screen, and from a clear screen it is black, so a flash leaves no colour to later room changes) |
 | `{ camera: [x, y], ms, ease, wait: false }`, `{ camera: "follow" }` | move the camera (its top left), below |
 | `{ move: "crate", to: [x, y], ms, ease, wait: false }`, `{ move: "crate", by: [dx, dy] }` | move a prop of this room |
 | `{ open: "door_open", sfx: "creak", ms: 260 }`, `{ close: "door_open", sfx }` | show a hidden prop of this room for the scene only (a door standing open while someone comes or goes through it; not saved, gone when the room is entered again), with a sound, then wait `ms`; `close` takes it back. `"room/door_open"` names the room too (in a dialog, after a goto): in another room it does nothing |
@@ -295,7 +295,7 @@ Positions may be fractional while moving; drawing is always in whole pixels.
   default 20; `blip`, or `type: "sound"`, plays a sound per letter); `ms` holds it that long after
   that, then it goes (without `ms` it stays). The script waits for the typing and the hold
   (`wait: false`: it goes on). `{ caption: false }` clears it. Long texts wrap.
-- `{ dissolve: ms }` keeps the picture as it is now and lets whatever the next steps show (a camera
+- `{ dissolve: ms }` keeps the picture as it is now (with its room's post-effects) and lets whatever the next steps show (a camera
   cut, a prop shown, a state) come through it pixel by pixel, in the order of a 4x4 Bayer pattern
   (16 steps, never a blended colour). The script goes on at once. `{ goto: "room", transition:
   "dissolve", dissolve: ms }` changes rooms that way (default 800 ms). Like the fades, it is off in the
@@ -520,8 +520,8 @@ await Cutaway.timeline.close();                     // the game as it was before
 const steps = Cutaway.timeline.edits.move(Cutaway.sequence.get("intro").steps, tr, "sequence.intro.9", 4000);
 ```
 
-- Before each run the game is put back as it was (state, actors, party, the room; a backdrop stays a
-  backdrop) and the clock set back to the same start (`Cutaway.clock.rewind(t)`: waiting timers and tweens
+- Before each run the game is put back as it was (state, actors, party, the room, a backdrop stays a
+  backdrop; the screen's fade and its colour, the tape, the music's theme and intensity, a radio's speaker) and the clock set back to the same start (`Cutaway.clock.rewind(t)`: waiting timers and tweens
   keep what they have left), so a game's own drawers that read `Cutaway.clock.time` look the same at the same
   moment. A script of the game under way runs to its end first.
 - A step's `start` and `end` are when it began and when the sequence went on; `until` is when what it started

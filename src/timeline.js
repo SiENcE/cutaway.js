@@ -42,7 +42,8 @@ Cutaway.timeline = (function () {
   /**
    * The game as it was before the sequence (put back before each run and at the end), and the clock's start.
    * @type {{state: StateData, party: any, active: string | null, actors: Record<string, {room: string | null, x: number, y: number, facing: Facing}>,
-   *   room: string | null, backdrop: [number, number] | null, fade: number, base: number, quiet: boolean} | null}
+   *   room: string | null, backdrop: [number, number] | null, fade: number, fadeColor: string, tape: number, speaker: number,
+   *   music: {theme?: string, section?: string, intensity?: number}, base: number, quiet: boolean} | null}
    */
   let before = null;
   /**
@@ -66,7 +67,14 @@ Cutaway.timeline = (function () {
     const actors = {};
     for (const a of Cutaway.actors.all()) actors[a.id] = { room: a.room, x: a.x, y: a.y, facing: a.facing };
     return { state: Cutaway.state.snapshot(), party: Cutaway.party.snapshot(), active: Cutaway.scene.active?.id ?? null, actors,
-      room: Cutaway.scene.room?.id ?? null, backdrop: Cutaway.scene.view, fade: Cutaway.fx.level(), base: Cutaway.clock.time, quiet: Cutaway.audio.quiet };
+      room: Cutaway.scene.room?.id ?? null, backdrop: Cutaway.scene.view, fade: Cutaway.fx.level(), fadeColor: Cutaway.fx.fadeColor, tape: Cutaway.fx.tapeLevel(),
+      speaker: Cutaway.audio.speakerAmount, music: musicNow(), base: Cutaway.clock.time, quiet: Cutaway.audio.quiet };
+  }
+
+  /** What the music was told to play (its theme, section, intensity), not where it is. */
+  function musicNow() {
+    const m = Cutaway.music?.state;
+    return m ? { theme: m.theme, section: m.section, intensity: m.intensity } : {};
   }
 
   /** Put the game back as it was (no enter script, no visit, no autosave: the room is shown as a shot is). */
@@ -82,7 +90,11 @@ Cutaway.timeline = (function () {
     if (b.room) await Cutaway.scene.load(b.room, b.backdrop ? { enter: false, backdrop: b.backdrop } : { enter: false, shot: true });
     else Cutaway.scene.unload();
     Cutaway.scene.cameraFollow();
-    Cutaway.fx.fade(b.fade, 0);
+    Cutaway.fx.fade(b.fade, 0, b.fadeColor);
+    Cutaway.fx.tape(b.tape, 0);
+    // the sound as it was too: what the sequence set (a theme, a radio's small speaker) stays no longer than the run
+    Cutaway.audio.speaker(b.speaker, 0);
+    if (Cutaway.music) Cutaway.music.set(b.music.theme ? { theme: b.music.theme, section: b.music.section, intensity: b.music.intensity } : { stop: true, fade: 0 });
     Cutaway.clock.rewind(b.base);
   }
 
