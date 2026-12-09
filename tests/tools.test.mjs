@@ -12,7 +12,7 @@ import { validate } from "../tools/lib/validate.mjs";
 import { makeSolver, loadFor, describe, setSteps } from "../tools/lib/solver.mjs";
 import { buildGraph, handoffOf } from "../tools/lib/graph.mjs";
 import { handoff, parseGraph, flagOf, startsFrom } from "../tools/lib/handoff.mjs";
-import { verdicts } from "../tools/lib/verdict.mjs";
+import { verdicts, startsVerdict } from "../tools/lib/verdict.mjs";
 import { makeTracer } from "../tools/lib/trace.mjs";
 
 async function demo(patch) {
@@ -303,6 +303,18 @@ export default async function (t) {
     // waved or not (the window, all the way); the bulb taken in act1 but not carried over (no item is kept): act2 can't be won
     const sm = await makeSolver(two, { starts: [{ waved: true }, {}, { got_bulb: true }, { waved: true }] });
     t.ok("starts: the act begun from each, the kept flags set before its start", sm.starts.length === 4 && sm.starts.every((s) => s.snap.state.inv.pip?.includes("sticker")) && sm.starts[0].snap.state.flags.waved === true && sm.starts[1].snap.state.flags.waved === undefined && sm.starts[2].snap.state.flags.got_bulb === true, JSON.stringify(sm.starts.map((s) => s.snap.state.flags)));
+    // the hand-over alone (solve.mjs --starts-only): each start begun, without searching the act
+    const chk = await sm.checkStarts();
+    t.ok("starts: the hand-over alone: each begun with what it was handed, a move to make", chk.length === 4 && chk.every((s) => !s.changed.length && s.moves > 0), JSON.stringify(chk));
+    const over = await demo(twoActs(["got_bulb", "waved"]));
+    Object.assign(over.options, { act: "act2", demo: { acts: ["act2"] } });
+    over.C.act.get("act2").start = [...over.C.act.get("act2").start, { unset: "waved" }];
+    const overc = await (await makeSolver(over, { starts: [{ waved: true }, {}] })).checkStarts();
+    t.ok("starts: the hand-over alone names a kept flag the act's start runs over", overc[0].changed.join() === "waved" && overc[1].changed.length === 0, JSON.stringify(overc));
+    const said = /** @type {string[]} */ ([]);
+    t.ok("starts: its verdict fails and names the start", startsVerdict(overc, (l) => said.push(l)) && said[0] === "starts: 2 begun, 1 with a problem" && said.some((l) => /^  start 0 \{"waved":true\}: the start changed waved/.test(l)), said.join(" | "));
+    const fine = /** @type {string[]} */ ([]);
+    t.ok("starts: with nothing wrong it passes", !startsVerdict(chk.map((s) => ({ ...s, hint: null })), (l) => fine.push(l)) && /each with what it was handed/.test(fine[0]), fine.join(" | "));
     const rs = await sm.search({ full: true });
     const solo = await demo(twoActs(["got_bulb", "waved"]));
     Object.assign(solo.options, { act: "act2", demo: { acts: ["act2"] } });

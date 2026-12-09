@@ -33,3 +33,19 @@ export function verdicts(r, C, log = console.log) {
   }
   return failed;
 }
+
+/**
+ * Print what the hand-over alone says (solver.mjs checkStarts, tools/solve.mjs --starts-only): each start begun, the ones with a problem.
+ * @param {{flags: Record<string, any>, changed: string[], moves: number, hint: number | null}[]} list
+ * @param {(line: string) => void} [log]
+ * @returns {boolean} whether it failed (a start that lost what it was handed, has no move, or no hint holds there)
+ */
+export function startsVerdict(list, log = console.log) {
+  const bad = list.map((s, i) => ({ ...s, i })).filter((s) => s.changed.length || !s.moves || s.hint === -1);
+  log(`starts: ${list.length} begun, ${bad.length ? `${bad.length} with a problem` : "each with what it was handed, a move and a hint"}`);
+  for (const s of bad.slice(0, 10)) {
+    const what = [s.changed.length ? `the start changed ${s.changed.join(", ")}` : "", s.moves ? "" : "NO MOVE", s.hint === -1 ? "NO HINT holds" : ""].filter(Boolean);
+    log(`  start ${s.i} ${JSON.stringify(s.flags)}: ${what.join("; ")}`);
+  }
+  return bad.length > 0;
+}

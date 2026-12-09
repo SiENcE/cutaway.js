@@ -1,5 +1,5 @@
 // Prove that a Cutaway game can be finished, and find soft-locks.
-//   node tools/solve.mjs <index.html> [--full] [--max 100000] [--json path.json] [--workers N] [--act id] [--set f,g=v] [--from graph files] [--hold f,g] [--vary f,g] [--only f,g]
+//   node tools/solve.mjs <index.html> [--full] [--max 100000] [--json path.json] [--workers N] [--act id] [--set f,g=v] [--from graph files] [--hold f,g] [--vary f,g] [--only f,g] [--starts-only]
 // Prints the shortest winning path (player moves). --full explores every reachable state and lists
 // soft-locks: states from which the end can no longer be reached, and checks the game's hints (every
 // state that can still be won has one that holds, about something still needed). Exit code 1 if unsolvable,
@@ -10,10 +10,12 @@
 // way they end, as it keeps them (lib/handoff.mjs startsFrom), and searched from all at once; with --full each start must be won.
 // --hold, --vary, --only narrow the starts for a run about a part of the act (lib/handoff.mjs startsFrom): flags no start takes over,
 // the only flags that make starts of their own, the only ends that count (those with these flags set).
+// --starts-only (with --from): the hand-over alone, without searching the act: each start begun, what it was handed still so after the
+// act's start, a move to make and a hint that holds there (lib/verdict.mjs startsVerdict). Cheap, for every way the act before ends.
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { makeSolver, loadFor, describe, setSteps } from "./lib/solver.mjs";
-import { verdicts } from "./lib/verdict.mjs";
+import { verdicts, startsVerdict } from "./lib/verdict.mjs";
 import { startsFromArgs, STARTS_OPTIONS } from "./lib/starts.mjs";
 
 const args = process.argv.slice(2);
@@ -26,7 +28,12 @@ const act = opt("--act", ""), kept = opt("--set", "");
 const setup = { page, options: act ? { act, demo: { acts: [act] } } : {}, start: setSteps(kept) };
 const starts = await startsFromArgs(page, act, args);
 const workers = Number(opt("--workers", String(Math.min(12, availableParallelism() - 1))));
-const g = loadFor(setup), solver = await makeSolver(g, { workers, setup, starts: starts?.map((s) => s.flags) });
+if (args.includes("--starts-only") && !starts) { console.error("--starts-only needs --from: the runs of the act before"); process.exit(2); }
+const g = loadFor(setup), solver = await makeSolver(g, { workers: args.includes("--starts-only") ? 0 : workers, setup, starts: starts?.map((s) => s.flags) });
+if (args.includes("--starts-only")) {
+  if (startsVerdict(await solver.checkStarts())) process.exitCode = 1;
+  process.exit();
+}
 const t0 = Date.now();
 let shown = 0;   // now and then, how far it has got (on stderr)
 const progress = (/** @type {string} */ text) => { if (Date.now() - shown > 30000) { shown = Date.now(); process.stderr.write(`  ... ${text}\n`); } };

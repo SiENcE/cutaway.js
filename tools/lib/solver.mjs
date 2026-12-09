@@ -237,6 +237,23 @@ export async function makeSolver(g, opts = {}) {
   }
 
   /**
+   * The hand-over alone, without searching the act: each start as the act has begun from it. What it was handed and no longer holds
+   * after the act's start steps (`changed`: a step of the start ran over it, or the start lost it), how many moves can be made there,
+   * and the hint that holds there (-1: none; null when the game has no hints). Cheap where searching the act from every start is not.
+   * @returns {Promise<{flags: Record<string, any>, changed: string[], moves: number, hint: number | null}[]>}
+   */
+  async function checkStarts() {
+    const out = [];
+    const hinted = (C.hints?.all?.() ?? []).length > 0;
+    for (const s of starts) {
+      const n = (await moves(s.snap)).length;          // (applies the start's state)
+      const changed = Object.entries(s.flags).filter(([k, v]) => JSON.stringify(C.state.flag(k) ?? null) !== JSON.stringify(v ?? null)).map(([k]) => k);
+      out.push({ flags: s.flags, changed, moves: n, hint: hinted ? C.hints.currentIndex() : null });
+    }
+    return out;
+  }
+
+  /**
    * Search from a state, or from several at once (`from` a list; by default the `starts`, if any). Returns the
    * shortest winning path, and with `full`, the soft-locks (reachable states from which the end can't be reached any more).
    * @param {{from?: any, maxStates?: number, full?: boolean, progress?: (text: string) => void}} [o]  progress: how far it has got, after each level
@@ -509,5 +526,5 @@ export async function makeSolver(g, opts = {}) {
     return { uses, problems };
   }
 
-  return { C, start, starts, moves, play, search, key, expandState, takeTrace: () => tracer?.take() ?? null };
+  return { C, start, starts, moves, play, search, checkStarts, key, expandState, takeTrace: () => tracer?.take() ?? null };
 }
