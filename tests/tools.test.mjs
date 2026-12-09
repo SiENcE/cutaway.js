@@ -312,7 +312,12 @@ export default async function (t) {
     const overc = await (await makeSolver(over, { starts: [{ waved: true }, {}] })).checkStarts();
     t.ok("starts: the hand-over alone names a kept flag the act's start runs over", overc[0].changed.join() === "waved" && overc[1].changed.length === 0, JSON.stringify(overc));
     const said = /** @type {string[]} */ ([]);
-    t.ok("starts: its verdict fails and names the start", startsVerdict(overc, (l) => said.push(l)) && said[0] === "starts: 2 begun, 1 with a problem" && said.some((l) => /^  start 0 \{"waved":true\}: the start changed waved/.test(l)), said.join(" | "));
+    t.ok("starts: its verdict fails and names the start", startsVerdict(overc, (l) => said.push(l)) && said[0] === "starts: 2 begun, 1 with a problem" && said.some((l) => /^  start 0 \{"waved":true\}: the start overwrote waved/.test(l)), said.join(" | "));
+    const paid = await demo(twoActs(["got_bulb", "waved"]));
+    Object.assign(paid.options, { act: "act2", demo: { acts: ["act2"] } });
+    paid.C.act.get("act2").start = [...paid.C.act.get("act2").start, { inc: "coins", by: 5 }];
+    const paidc = await (await makeSolver(paid, { starts: [{ coins: 3 }] })).checkStarts();
+    t.ok("starts: a kept flag the start counts on (paid in on top) is not lost", paidc[0].changed.length === 0, JSON.stringify(paidc));
     const fine = /** @type {string[]} */ ([]);
     t.ok("starts: with nothing wrong it passes", !startsVerdict(chk.map((s) => ({ ...s, hint: null })), (l) => fine.push(l)) && /each with what it was handed/.test(fine[0]), fine.join(" | "));
     const rs = await sm.search({ full: true });

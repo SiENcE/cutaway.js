@@ -44,7 +44,7 @@ export function startsVerdict(list, log = console.log) {
   const bad = list.map((s, i) => ({ ...s, i })).filter((s) => s.changed.length || !s.moves || s.hint === -1);
   log(`starts: ${list.length} begun, ${bad.length ? `${bad.length} with a problem` : "each with what it was handed, a move and a hint"}`);
   for (const s of bad.slice(0, 10)) {
-    const what = [s.changed.length ? `the start changed ${s.changed.join(", ")}` : "", s.moves ? "" : "NO MOVE", s.hint === -1 ? "NO HINT holds" : ""].filter(Boolean);
+    const what = [s.changed.length ? `the start overwrote ${s.changed.join(", ")}` : "", s.moves ? "" : "NO MOVE", s.hint === -1 ? "NO HINT holds" : ""].filter(Boolean);
     log(`  start ${s.i} ${JSON.stringify(s.flags)}: ${what.join("; ")}`);
   }
   return bad.length > 0;

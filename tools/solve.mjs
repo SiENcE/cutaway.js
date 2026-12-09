@@ -10,7 +10,7 @@
 // way they end, as it keeps them (lib/handoff.mjs startsFrom), and searched from all at once; with --full each start must be won.
 // --hold, --vary, --only narrow the starts for a run about a part of the act (lib/handoff.mjs startsFrom): flags no start takes over,
 // the only flags that make starts of their own, the only ends that count (those with these flags set).
-// --starts-only (with --from): the hand-over alone, without searching the act: each start begun, what it was handed still so after the
+// --starts-only (with --from): the hand-over alone, without searching the act: each start begun, nothing it was handed overwritten by the
 // act's start, a move to make and a hint that holds there (lib/verdict.mjs startsVerdict). Cheap, for every way the act before ends.
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";

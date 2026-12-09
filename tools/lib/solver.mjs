@@ -97,17 +97,24 @@ export async function makeSolver(g, opts = {}) {
   const start = C.save.capture();
   /** @type {{flags: Record<string, any>, snap: any}[]} the act begun again from each hand-over (see the top) */
   const starts = [];
-  if (opts.starts?.length) {
+  /** the act begun afresh with these flags set before its own start (left in C's state) @param {Record<string, any>} flags */
+  async function beginWith(flags) {
     const id = g.options.act ?? C.acts.first(), a = C.act.get(id), own = a.start;
     const steps = own === undefined ? [] : Array.isArray(own) ? own : [own];
     try {
+      a.start = [...Object.entries(flags).map(([k, v]) => (v === true ? { set: k } : { set: k, value: v })), ...steps];
+      await C.acts.begin(id, { fresh: true });
+    } finally {
+      a.start = own;
+    }
+  }
+  if (opts.starts?.length) {
+    try {
       for (const flags of opts.starts) {
-        a.start = [...Object.entries(flags).map(([k, v]) => (v === true ? { set: k } : { set: k, value: v })), ...steps];
-        await C.acts.begin(id, { fresh: true });
+        await beginWith(flags);
         starts.push({ flags, snap: C.save.capture() });
       }
     } finally {
-      a.start = own;
       run.reset();
     }
   }
@@ -245,11 +252,23 @@ export async function makeSolver(g, opts = {}) {
   async function checkStarts() {
     const out = [];
     const hinted = (C.hints?.all?.() ?? []).length > 0;
+    const val = (/** @type {string} */ k) => JSON.stringify(C.state.flag(k) ?? null);
     for (const s of starts) {
       const n = (await moves(s.snap)).length;          // (applies the start's state)
-      const changed = Object.entries(s.flags).filter(([k, v]) => JSON.stringify(C.state.flag(k) ?? null) !== JSON.stringify(v ?? null)).map(([k]) => k);
-      out.push({ flags: s.flags, changed, moves: n, hint: hinted ? C.hints.currentIndex() : null });
+      const hint = hinted ? C.hints.currentIndex() : null;
+      const after = Object.fromEntries(Object.keys(s.flags).map((k) => [k, val(k)]));
+      // a kept flag the act's start changes is lost only if the start comes to the same without it (it overwrote what it was
+      // handed); one it counts on (money paid in on top) comes out otherwise
+      const changed = [];
+      for (const [k, v] of Object.entries(s.flags)) {
+        if (after[k] === JSON.stringify(v ?? null)) continue;
+        const rest = { ...s.flags }; delete rest[k];
+        await beginWith(rest);
+        if (val(k) === after[k]) changed.push(k);
+      }
+      out.push({ flags: s.flags, changed, moves: n, hint });
     }
+    run.reset();
     return out;
   }
 
