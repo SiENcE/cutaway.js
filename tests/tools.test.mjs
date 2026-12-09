@@ -316,8 +316,8 @@ export default async function (t) {
     const paid = await demo(twoActs(["got_bulb", "waved"]));
     Object.assign(paid.options, { act: "act2", demo: { acts: ["act2"] } });
     paid.C.act.get("act2").start = [...paid.C.act.get("act2").start, { inc: "coins", by: 5 }];
-    const paidc = await (await makeSolver(paid, { starts: [{ coins: 3 }] })).checkStarts();
-    t.ok("starts: a kept flag the start counts on (paid in on top) is not lost", paidc[0].changed.length === 0, JSON.stringify(paidc));
+    const paidc = await (await makeSolver(paid, { starts: [{ coins: 3 }, { coins: 0 }] })).checkStarts();
+    t.ok("starts: a kept flag the start counts on (paid in on top, also on 0) is not lost", paidc.every((c) => c.changed.length === 0), JSON.stringify(paidc));
     const fine = /** @type {string[]} */ ([]);
     t.ok("starts: with nothing wrong it passes", !startsVerdict(chk.map((s) => ({ ...s, hint: null })), (l) => fine.push(l)) && /each with what it was handed/.test(fine[0]), fine.join(" | "));
     const rs = await sm.search({ full: true });

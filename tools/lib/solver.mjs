@@ -257,13 +257,15 @@ export async function makeSolver(g, opts = {}) {
       const n = (await moves(s.snap)).length;          // (applies the start's state)
       const hint = hinted ? C.hints.currentIndex() : null;
       const after = Object.fromEntries(Object.keys(s.flags).map((k) => [k, val(k)]));
-      // a kept flag the act's start changes is lost only if the start comes to the same without it (it overwrote what it was
-      // handed); one it counts on (money paid in on top) comes out otherwise
+      // a kept flag the act's start changes is lost only if the start comes to the same with another value handed (it overwrote
+      // what it was handed); one it counts on (money paid in on top) comes out otherwise. The other value: a number one more (0 and
+      // unset are one to the game), a text another, a flag that is only set left unset
       const changed = [];
       for (const [k, v] of Object.entries(s.flags)) {
         if (after[k] === JSON.stringify(v ?? null)) continue;
-        const rest = { ...s.flags }; delete rest[k];
-        await beginWith(rest);
+        const other = { ...s.flags };
+        if (typeof v === "number") other[k] = v + 1; else if (typeof v === "string") other[k] = `${v}~`; else delete other[k];
+        await beginWith(other);
         if (val(k) === after[k]) changed.push(k);
       }
       out.push({ flags: s.flags, changed, moves: n, hint });
