@@ -228,9 +228,27 @@ Cutaway.scene = (function () {
   }
 
   /**
+   * A prop can cover an actor or be covered by it: their boxes [x, y, w, h] overlap and, with a front line, the line comes down
+   * below the actor's top somewhere across its width (a prop has nothing below its front line: a long wall's box may cover an
+   * actor standing well in front of it, while the wall itself stays far above).
+   * @param {number[]} a the actor's box @param {number[]} b the prop's box @param {number[]} [line] the prop's front line
+   */
+  function overlaps(a, b, line) {
+    if (!(a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3])) return false;
+    if (!line) return true;
+    const xs = [a[0], a[0] + a[2]];
+    for (let i = 0; i + 1 < line.length; i += 2) if (line[i] > a[0] && line[i] < a[0] + a[2]) xs.push(line[i]);
+    return xs.some((x) => frontY(line, x) > a[1]);
+  }
+
+  /**
    * Drawing order with front lines: the props by their baselines; each actor right after the last prop
    * it stands in front of (below its front line, or at or below its baseline), actors at the same place
-   * by their y. Without front lines this is the order of a plain sort by baseline.
+   * by their y. Without front lines this is the order of a plain sort by baseline. A front line goes on
+   * flat past its ends, so a prop far off to one side can count an actor as in front of it and put it after
+   * a prop it stands behind (a row of benches: behind one, beside the next row's): the props that can overlap
+   * the actor (overlaps) bound its place (after those it is in front of, before those it is behind), and the
+   * rest only choose within that bound.
    * @param {Drawable[]} props @param {Drawable[]} actors @returns {Drawable[]}
    */
   function orderWithFronts(props, actors) {
@@ -239,12 +257,16 @@ Cutaway.scene = (function () {
     const after = ps.map(() => []);
     after.push([]);
     for (const a of actors) {
-      let at = 0;
+      const ab = a.box?.() ?? null;
+      let at = 0, lo = 0, hi = ps.length;
       for (let i = 0; i < ps.length; i++) {
-        const p = ps[i], line = p.front;
-        if (line ? a.baseline >= frontY(line, a.x ?? 0) : a.baseline >= p.baseline) at = i + 1;
+        const p = ps[i], line = p.front, pb = ab && p.box ? p.box() : null;
+        const before = line ? a.baseline >= frontY(line, a.x ?? 0) : a.baseline >= p.baseline;
+        if (before) at = i + 1;
+        if (ab && pb && overlaps(ab, pb, line)) { if (before) lo = Math.max(lo, i + 1); else hi = Math.min(hi, i); }
       }
-      after[at].push(a);
+      // (lo above hi: the props it covers disagree, and the order is as it was)
+      after[lo <= hi ? Math.min(Math.max(at, lo), hi) : at].push(a);
     }
     /** @type {Drawable[]} */
     const out = [];

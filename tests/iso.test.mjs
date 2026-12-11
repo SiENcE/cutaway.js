@@ -46,4 +46,19 @@ export default async function (t) {
   t.ok("an actor above the V (behind the cart's right end) draws behind it", names(S.orderWithFronts([cart, lamp], [at("a", 30, 44)])) === "lamp a cart");
   t.ok("plain baselines still sort as before", names(S.orderWithFronts([lamp], [at("a", 0, 29), at("b", 0, 30), at("c", 0, 31)])) === "a lamp b c");
   t.ok("actors at the same place by their y", names(S.orderWithFronts([cart], [at("b", 30, 48), at("a", 30, 46)])) === "cart a b");
+  // a row of benches: the actor stands behind bench b (its box overlaps it); bench c, a row nearer and off to the left, has a
+  // higher baseline and its front, flat past its right end, lies above the actor's feet: c alone would put it after b
+  const box = (x, y, w, h) => () => [x, y, w, h];
+  const bench = (name, x0, y0) => ({ name, baseline: y0 + 20, front: [x0, y0 + 10, x0 + 20, y0 + 20, x0 + 40, y0 + 10], box: box(x0, y0 - 6, 40, 26), draw() {} });
+  // (c's front carried on up past its right corner, as the iso bake carries it, then flat above the actor's feet)
+  const b = bench("b", 100, 40), c = { ...bench("c", 20, 60), front: [20, 70, 40, 80, 60, 70, 70, 40], box: box(20, 40, 50, 40) };
+  const behind = { name: "j", x: 120, baseline: 45, box: box(112, 13, 16, 32), draw() {} };
+  t.ok("an actor behind a bench stays behind it though a bench off to the side counts it in front", names(S.orderWithFronts([b, c], [behind])) === "j b c");
+  t.ok("an actor in front of a bench it overlaps stays in front of it", names(S.orderWithFronts([b, c], [{ ...behind, baseline: 65, box: box(112, 33, 16, 32) }])) === "b c j");
+  // a long wall far behind: its box covers the actor and its baseline (its near end, far off to the right) is below bench b's, but
+  // its front stays above the actor's head where the actor stands, so it doesn't count against b
+  const wall = { name: "w", baseline: 70, front: [0, -60, 200, 40], box: box(0, -90, 200, 160), draw() {} };
+  t.ok("a long wall whose box covers the actor but stays above it doesn't keep it in front of a bench it stands behind",
+    names(S.orderWithFronts([b, c, wall], [behind])) === "j b w c");
+  t.ok("an actor without a box: as before", names(S.orderWithFronts([b, c], [{ name: "j", x: 120, baseline: 45, draw() {} }])) === "b c j");
 }
